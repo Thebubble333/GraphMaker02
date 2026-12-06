@@ -1,10 +1,11 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { BaseGraphEngine } from '../utils/graphBase';
 import { resolveAutoZeroLabel } from '../utils/graphZeroLabel';
 import { renderInequalities, renderFeatures } from '../utils/graphRenderers';
 import { CARTESIAN_CONFIG } from '../config/graphDefaults';
 import { InequalityDef, FeaturePoint, GraphConfig } from '../types';
 import { analyzeInequalityIntersections, preprocessMathExpression } from '../utils/mathAnalysis';
+import { detectAxisStepFormat, normalizeFractionInput } from '../utils/mathFormatting';
 import { Settings, List, Sliders, Palette, Edit3, Plus, Trash2, EyeOff, RefreshCcw, Type, FlipHorizontal, Layers } from 'lucide-react';
 import * as math from 'mathjs';
 import { CM_TO_PX } from '../constants';
@@ -59,11 +60,23 @@ const InequalityGrapher: React.FC = () => {
   const [contextMenu, setContextMenu] = useState<InequalityContextMenuState | null>(null);
   const [cursorCoords, setCursorCoords] = useState<{ x: number; y: number } | null>(null);
 
-  const parseMath = (input: string | number): number => {
+  const autoExactXRef = useRef(false);
+  const autoExactYRef = useRef(false);
+  const manualExactOffXRef = useRef(false);
+  const manualExactOffYRef = useRef(false);
+
+  const parseMathStrict = (input: string | number): number | null => {
+      const str = String(input).trim();
+      if (!str) return null;
       try {
-          const val = math.evaluate(preprocessMathExpression(String(input)).parsed);
-          return typeof val === 'number' && isFinite(val) ? val : 0;
-      } catch { return 0; }
+          const val = math.evaluate(preprocessMathExpression(normalizeFractionInput(str)).parsed);
+          return typeof val === 'number' && isFinite(val) ? val : null;
+      } catch { return null; }
+  };
+
+  const parseMath = (input: string | number): number => {
+      const val = parseMathStrict(input);
+      return val !== null ? val : 0;
   };
 
   useEffect(() => {
@@ -243,14 +256,59 @@ const InequalityGrapher: React.FC = () => {
   const toggleVertexLabel = (id: string) => setVertices(prev => prev.map(v => v.id === id ? { ...v, showLabel: !v.showLabel } : v));
   const resetVertex = (id: string) => setVertices(prev => prev.map(v => v.id === id ? { ...v, customLabelOffset: { x: 10, y: -10 } } : v));
 
-  const handleSettingChange = (field: keyof typeof windowSettings, value: string) => setWindowSettings(prev => ({ ...prev, [field]: value }));
+  const handleSettingChange = (field: keyof typeof windowSettings, value: string) => {
+      setWindowSettings(prev => ({ ...prev, [field]: value }));
+
+      if (field === 'xStep' || field === 'yStep') {
+          const isX = field === 'xStep';
+          const parsed = parseMathStrict(value);
+          const kind = detectAxisStepFormat(value, parsed);
+          const autoRef = isX ? autoExactXRef : autoExactYRef;
+          const manualOffRef = isX ? manualExactOffXRef : manualExactOffYRef;
+
+          if (kind === 'exact') {
+              if (!manualOffRef.current) {
+                  autoRef.current = true;
+                  setConfig(prev => {
+                      const alreadyOn = isX ? !!prev.exactXAxis : !!prev.exactYAxis;
+                      if (alreadyOn) return prev;
+                      return isX ? { ...prev, exactXAxis: true } : { ...prev, exactYAxis: true };
+                  });
+              }
+          } else if (kind === 'decimal' || kind === 'integer') {
+              manualOffRef.current = false;
+              if (autoRef.current) {
+                  autoRef.current = false;
+                  setConfig(prev => {
+                      const isOn = isX ? !!prev.exactXAxis : !!prev.exactYAxis;
+                      if (!isOn) return prev;
+                      return isX ? { ...prev, exactXAxis: false } : { ...prev, exactYAxis: false };
+                  });
+              }
+          }
+      }
+  };
+  const toggleExactX = (checked: boolean) => {
+      autoExactXRef.current = false;
+      manualExactOffXRef.current = !checked;
+      setConfig(prev => ({ ...prev, exactXAxis: checked }));
+  };
+  const toggleExactY = (checked: boolean) => {
+      autoExactYRef.current = false;
+      manualExactOffYRef.current = !checked;
+      setConfig(prev => ({ ...prev, exactYAxis: checked }));
+  };
   const togglePiX = (checked: boolean) => {
-      setConfig(prev => ({...prev, piXAxis: checked}));
+      autoExactXRef.current = false;
+      manualExactOffXRef.current = false;
+      setConfig(prev => ({...prev, piXAxis: checked, exactXAxis: checked ? prev.exactXAxis : false}));
       if (checked) setWindowSettings(prev => ({ ...prev, xMin: "-2pi", xMax: "2pi", xStep: "pi/2" }));
       else setWindowSettings(prev => ({ ...prev, xMin: "-4", xMax: "4", xStep: "1" }));
   };
   const togglePiY = (checked: boolean) => {
-      setConfig(prev => ({...prev, piYAxis: checked}));
+      autoExactYRef.current = false;
+      manualExactOffYRef.current = false;
+      setConfig(prev => ({...prev, piYAxis: checked, exactYAxis: checked ? prev.exactYAxis : false}));
       if (checked) setWindowSettings(prev => ({ ...prev, yMin: "-2pi", yMax: "2pi", yStep: "pi/2" }));
       else setWindowSettings(prev => ({ ...prev, yMin: "-4", yMax: "4", yStep: "1" }));
   };
@@ -536,8 +594,8 @@ const InequalityGrapher: React.FC = () => {
                       />
                   </div>
               )}
-              {activeTab === 'window' && <WindowSettings dimCm={dimCm} setDimCm={setDimCm} isFixedSize={isFixedSize} setIsFixedSize={setIsFixedSize} windowSettings={windowSettings} onSettingChange={handleSettingChange} />}
-              {activeTab === 'style' && <AppearanceSettings config={config} setConfig={setConfig} togglePiX={togglePiX} togglePiY={togglePiY} />}
+              {activeTab === 'window' && <WindowSettings dimCm={dimCm} setDimCm={setDimCm} isFixedSize={isFixedSize} setIsFixedSize={setIsFixedSize} windowSettings={windowSettings} onSettingChange={handleSettingChange} config={config} setConfig={setConfig} toggleExactX={toggleExactX} toggleExactY={toggleExactY} />}
+              {activeTab === 'style' && <AppearanceSettings config={config} setConfig={setConfig} togglePiX={togglePiX} togglePiY={togglePiY} toggleExactX={toggleExactX} toggleExactY={toggleExactY} />}
           </div>
         </aside>
         <main className="flex-1 bg-neutral-100 overflow-hidden relative flex flex-col">

@@ -26,11 +26,12 @@ export class TexEngine {
         this.mathEngine = new MathLayoutEngine(metrics);
     }
 
-    public measure(text: string, fontSize: number): { width: number, height: number, box: Box } {
-        // Measure assumes pure text or pure math based on context, but here we assume Mixed Mode for measurement?
-        // Since measure is used for labels which are typically mixed:
-        const box = this.layoutMixed(text, { fontSize, isMath: false, isBold: false, color: 'black', depth: 0 });
-        return { width: box.width, height: box.height, box };
+    public measure(text: string, fontSize: number, type: 'math' | 'text' = 'text'): { width: number, height: number, ascent: number, descent: number, box: Box } {
+        const ctx: StyleContext = { fontSize, isMath: type === 'math', isBold: false, color: 'black', depth: 0 };
+        const box = type === 'math'
+            ? this.mathEngine.layoutRow(this.mathEngine.parse(this.mathEngine.tokenize(text)), ctx)
+            : this.layoutMixed(text, ctx);
+        return { width: box.width, height: box.height, ascent: box.ascent, descent: box.descent, box };
     }
 
     public renderToSVG(

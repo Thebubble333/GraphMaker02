@@ -55,6 +55,7 @@ const FunctionGrapher: React.FC = () => {
       updateFeatures,
       handleSettingChange,
       togglePiX, togglePiY,
+      toggleExactX, toggleExactY,
       toggleIntersectionSelection
   } = useFunctionGrapherState();
 
@@ -345,8 +346,8 @@ const FunctionGrapher: React.FC = () => {
                       highlightedId={highlightedItemId}
                   />
               )}
-              {activeTab === 'window' && <WindowSettings dimCm={dimCm} setDimCm={setDimCm} isFixedSize={isFixedSize} setIsFixedSize={setIsFixedSize} windowSettings={windowSettings} onSettingChange={handleSettingChange} config={config} setConfig={setConfig} />}
-              {activeTab === 'style' && <AppearanceSettings config={config} setConfig={setConfig} togglePiX={togglePiX} togglePiY={togglePiY} />}
+              {activeTab === 'window' && <WindowSettings dimCm={dimCm} setDimCm={setDimCm} isFixedSize={isFixedSize} setIsFixedSize={setIsFixedSize} windowSettings={windowSettings} onSettingChange={handleSettingChange} config={config} setConfig={setConfig} toggleExactX={toggleExactX} toggleExactY={toggleExactY} />}
+              {activeTab === 'style' && <AppearanceSettings config={config} setConfig={setConfig} togglePiX={togglePiX} togglePiY={togglePiY} toggleExactX={toggleExactX} toggleExactY={toggleExactY} />}
           </div>
         </aside>
 

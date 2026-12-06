@@ -1,8 +1,8 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { GraphConfig, FunctionDef, PointDef, VerticalLineDef, FeaturePoint, IntegralDef, TangentDef } from '../types';
 import { CARTESIAN_CONFIG } from '../config/graphDefaults';
 import { analyzeFunction, analyzeGraphIntersection, calculateTangentEquation, findSnapPoint, preprocessMathExpression } from '../utils/mathAnalysis';
-import { formatCoordinate } from '../utils/mathFormatting';
+import { formatCoordinate, detectAxisStepFormat, normalizeFractionInput } from '../utils/mathFormatting';
 import { resolveAutoZeroLabel } from '../utils/graphZeroLabel';
 import { useHistory } from './useHistory';
 import * as math from 'mathjs';
@@ -56,13 +56,27 @@ export const useFunctionGrapherState = () => {
 
   const [bgImage, setBgImage] = useState<BackgroundImage | null>(null);
 
+  // Track whether exact axis mode was auto-enabled from typing a fraction step vs manually overridden
+  const autoExactXRef = useRef(false);
+  const autoExactYRef = useRef(false);
+  const manualExactOffXRef = useRef(false);
+  const manualExactOffYRef = useRef(false);
+
   // --- HELPERS ---
-  const parseMath = useCallback((input: string | number): number => {
+  const parseMathStrict = useCallback((input: string | number): number | null => {
+      const str = String(input).trim();
+      if (!str) return null;
       try {
-          const val = math.evaluate(preprocessMathExpression(String(input)).parsed);
-          return typeof val === 'number' && isFinite(val) ? val : 0;
-      } catch { return 0; }
+          const normalized = normalizeFractionInput(str);
+          const val = math.evaluate(preprocessMathExpression(normalized).parsed);
+          return typeof val === 'number' && isFinite(val) ? val : null;
+      } catch { return null; }
   }, []);
+
+  const parseMath = useCallback((input: string | number): number => {
+      const val = parseMathStrict(input);
+      return val !== null ? val : 0;
+  }, [parseMathStrict]);
 
   // --- EFFECTS ---
 
@@ -258,6 +272,12 @@ export const useFunctionGrapherState = () => {
       // Reset defaults
       newConfig.piXAxis = false;
       newConfig.piYAxis = false;
+      newConfig.exactXAxis = false;
+      newConfig.exactYAxis = false;
+      autoExactXRef.current = false;
+      autoExactYRef.current = false;
+      manualExactOffXRef.current = false;
+      manualExactOffYRef.current = false;
       newConfig.showMinorGrid = true;
       setShowExactValues(false);
       setIntersectionSelection([]);
@@ -498,15 +518,62 @@ export const useFunctionGrapherState = () => {
   const addPoint = (customX?: string, customY?: string) => setPoints([...points, { id: Date.now().toString(), x: customX ?? '0', y: customY ?? '0', color: '#000000', size: 4, style: 'filled', label: customX && customY ? `(${customX}, ${customY})` : '', visible: true }]);
   const updatePoint = (id: string, u: Partial<PointDef>) => setPoints(p => p.map(x => x.id === id ? { ...x, ...u } : x));
   const removePoint = (id: string) => setPoints(p => p.filter(x => x.id !== id));
-  const handleSettingChange = (field: keyof typeof windowSettings, value: string) => setWindowSettings(prev => ({ ...prev, [field]: value }));
+  const handleSettingChange = (field: keyof typeof windowSettings, value: string) => {
+      setWindowSettings(prev => ({ ...prev, [field]: value }));
+
+      if (field === 'xStep' || field === 'yStep') {
+          const isX = field === 'xStep';
+          const parsed = parseMathStrict(value);
+          const kind = detectAxisStepFormat(value, parsed);
+          const autoRef = isX ? autoExactXRef : autoExactYRef;
+          const manualOffRef = isX ? manualExactOffXRef : manualExactOffYRef;
+
+          if (kind === 'exact') {
+              if (!manualOffRef.current) {
+                  autoRef.current = true;
+                  setConfig(prev => {
+                      const alreadyOn = isX ? !!prev.exactXAxis : !!prev.exactYAxis;
+                      if (alreadyOn) return prev;
+                      return isX ? { ...prev, exactXAxis: true } : { ...prev, exactYAxis: true };
+                  });
+              }
+          } else if (kind === 'decimal' || kind === 'integer') {
+              manualOffRef.current = false;
+              if (autoRef.current) {
+                  autoRef.current = false;
+                  setConfig(prev => {
+                      const isOn = isX ? !!prev.exactXAxis : !!prev.exactYAxis;
+                      if (!isOn) return prev;
+                      return isX ? { ...prev, exactXAxis: false } : { ...prev, exactYAxis: false };
+                  });
+              }
+          }
+      }
+  };
+
+  const toggleExactX = (checked: boolean) => {
+      autoExactXRef.current = false;
+      manualExactOffXRef.current = !checked;
+      setConfig(prev => ({ ...prev, exactXAxis: checked }));
+  };
+
+  const toggleExactY = (checked: boolean) => {
+      autoExactYRef.current = false;
+      manualExactOffYRef.current = !checked;
+      setConfig(prev => ({ ...prev, exactYAxis: checked }));
+  };
   
   const togglePiX = (checked: boolean) => {
-      setConfig(prev => ({...prev, piXAxis: checked}));
+      autoExactXRef.current = false;
+      manualExactOffXRef.current = false;
+      setConfig(prev => ({...prev, piXAxis: checked, exactXAxis: checked ? prev.exactXAxis : false}));
       if (checked) setWindowSettings(prev => ({ ...prev, xMin: "-2pi", xMax: "2pi", xStep: "pi/2" }));
       else setWindowSettings(prev => ({ ...prev, xMin: "-4", xMax: "4", xStep: "1" }));
   };
   const togglePiY = (checked: boolean) => {
-      setConfig(prev => ({...prev, piYAxis: checked}));
+      autoExactYRef.current = false;
+      manualExactOffYRef.current = false;
+      setConfig(prev => ({...prev, piYAxis: checked, exactYAxis: checked ? prev.exactYAxis : false}));
       if (checked) setWindowSettings(prev => ({ ...prev, yMin: "-2pi", yMax: "2pi", yStep: "pi/2" }));
       else setWindowSettings(prev => ({ ...prev, yMin: "-4", yMax: "4", yStep: "1" }));
   };
@@ -612,6 +679,10 @@ export const useFunctionGrapherState = () => {
   });
 
   const handleResetDefaultSettings = () => {
+      autoExactXRef.current = false;
+      autoExactYRef.current = false;
+      manualExactOffXRef.current = false;
+      manualExactOffYRef.current = false;
       setConfig({
           ...CARTESIAN_CONFIG,
           axisLabels: ["$x$", "$y$"],
@@ -664,6 +735,7 @@ export const useFunctionGrapherState = () => {
       updateFeatures,
       handleSettingChange,
       togglePiX, togglePiY,
+      toggleExactX, toggleExactY,
       toggleIntersectionSelection
   };
 };

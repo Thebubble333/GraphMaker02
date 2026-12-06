@@ -14,10 +14,12 @@ interface WindowSettingsProps {
     onSettingChange: (field: any, val: string) => void;
     config?: GraphConfig;
     setConfig?: React.Dispatch<React.SetStateAction<GraphConfig>> | ((cfg: GraphConfig) => void);
+    toggleExactX?: (val: boolean) => void;
+    toggleExactY?: (val: boolean) => void;
 }
 
 export const WindowSettings: React.FC<WindowSettingsProps> = ({
-    dimCm, setDimCm, isFixedSize, setIsFixedSize, windowSettings, onSettingChange, config, setConfig
+    dimCm, setDimCm, isFixedSize, setIsFixedSize, windowSettings, onSettingChange, config, setConfig, toggleExactX, toggleExactY
 }) => {
     const yExcludesZero = config ? (config.yRange[0] > 0 || config.yRange[1] < 0) : false;
 
@@ -102,11 +104,11 @@ export const WindowSettings: React.FC<WindowSettingsProps> = ({
                     </div>
                     <div>
                         <label className="block text-xs text-gray-500 mb-1">X Step</label>
-                        <input type="text" value={windowSettings.xStep} onChange={(e) => onSettingChange('xStep', e.target.value)} className="w-full border rounded px-2 py-1 text-sm text-gray-800" />
+                        <input type="text" value={windowSettings.xStep} onChange={(e) => onSettingChange('xStep', e.target.value)} placeholder="e.g. 1 or 1/2" className="w-full border rounded px-2 py-1 text-sm text-gray-800" />
                     </div>
                     <div>
                         <label className="block text-xs text-gray-500 mb-1">Y Step</label>
-                        <input type="text" value={windowSettings.yStep} onChange={(e) => onSettingChange('yStep', e.target.value)} className="w-full border rounded px-2 py-1 text-sm text-gray-800" />
+                        <input type="text" value={windowSettings.yStep} onChange={(e) => onSettingChange('yStep', e.target.value)} placeholder="e.g. 1 or 1/2" className="w-full border rounded px-2 py-1 text-sm text-gray-800" />
                     </div>
                     <div>
                         <label className="block text-xs text-gray-500 mb-1">X Subdivs</label>
@@ -118,15 +120,59 @@ export const WindowSettings: React.FC<WindowSettingsProps> = ({
                     </div>
 
                     {config && setConfig && (
-                        <div className="col-span-2 pt-3 mt-1 border-t border-gray-100 space-y-2">
-                            <label className="flex items-center gap-2 text-xs font-medium text-gray-700 cursor-pointer">
-                                <input
-                                    type="checkbox"
-                                    checked={!!config.breakYAxis}
-                                    onChange={(e) => updateConfig({ breakYAxis: e.target.checked })}
-                                />
-                                Show Broken Y-Axis Symbol
-                            </label>
+                        <>
+                            <div className="col-span-2 pt-3 mt-1 border-t border-gray-100 space-y-2.5">
+                                <span className="block text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Axis Label Values</span>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <label className="flex items-center gap-2 text-xs text-gray-700 cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={!!config.exactXAxis}
+                                            onChange={(e) => toggleExactX ? toggleExactX(e.target.checked) : updateConfig({ exactXAxis: e.target.checked })}
+                                        />
+                                        Exact X Values
+                                    </label>
+                                    <label className="flex items-center gap-2 text-xs text-gray-700 cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={!!config.exactYAxis}
+                                            onChange={(e) => toggleExactY ? toggleExactY(e.target.checked) : updateConfig({ exactYAxis: e.target.checked })}
+                                        />
+                                        Exact Y Values
+                                    </label>
+                                </div>
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-xs text-gray-500">Fraction Sizing</span>
+                                    <div className="flex items-center gap-1 bg-gray-100 rounded p-0.5">
+                                        <button
+                                            type="button"
+                                            onClick={() => updateConfig({ axisFractionStyle: 'inline' })}
+                                            className={`px-2 py-0.5 text-xs rounded transition-colors ${(config.axisFractionStyle || 'inline') === 'inline' ? 'bg-white text-blue-700 font-medium shadow-2xs' : 'text-gray-500 hover:text-gray-700'}`}
+                                            title="Compact inline fraction sizing"
+                                        >
+                                            Inline
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => updateConfig({ axisFractionStyle: 'display' })}
+                                            className={`px-2 py-0.5 text-xs rounded transition-colors ${config.axisFractionStyle === 'display' ? 'bg-white text-blue-700 font-medium shadow-2xs' : 'text-gray-500 hover:text-gray-700'}`}
+                                            title="Full-size display fraction sizing"
+                                        >
+                                            Display
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="col-span-2 pt-3 border-t border-gray-100 space-y-2">
+                                <label className="flex items-center gap-2 text-xs font-medium text-gray-700 cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={!!config.breakYAxis}
+                                        onChange={(e) => updateConfig({ breakYAxis: e.target.checked })}
+                                    />
+                                    Show Broken Y-Axis Symbol
+                                </label>
                             {config.breakYAxis && (
                                 <div className="flex items-center justify-between gap-2 pl-5">
                                     <span className="text-xs text-gray-500">Break Symbol</span>
@@ -140,12 +186,13 @@ export const WindowSettings: React.FC<WindowSettingsProps> = ({
                                     </select>
                                 </div>
                             )}
-                            {!yExcludesZero && config.breakYAxis && (
-                                <p className="text-[11px] text-amber-600 pl-5">
-                                    Active when y = 0 is outside [Y Min, Y Max].
-                                </p>
-                            )}
-                        </div>
+                                {!yExcludesZero && config.breakYAxis && (
+                                    <p className="text-[11px] text-amber-600 pl-5">
+                                        Active when y = 0 is outside [Y Min, Y Max].
+                                    </p>
+                                )}
+                            </div>
+                        </>
                     )}
                 </div>
             </div>

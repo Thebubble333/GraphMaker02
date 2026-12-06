@@ -9,6 +9,8 @@ interface AppearanceSettingsProps {
     setConfig: (cfg: GraphConfig) => void;
     togglePiX?: (val: boolean) => void;
     togglePiY?: (val: boolean) => void;
+    toggleExactX?: (val: boolean) => void;
+    toggleExactY?: (val: boolean) => void;
     hideGridOptions?: boolean;
     hidePiSteps?: boolean;
     hideWhiskerCaps?: boolean;
@@ -17,7 +19,7 @@ interface AppearanceSettingsProps {
 }
 
 export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({
-    config, setConfig, togglePiX, togglePiY,
+    config, setConfig, togglePiX, togglePiY, toggleExactX, toggleExactY,
     hideGridOptions = false,
     hidePiSteps = false,
     hideWhiskerCaps = false,
@@ -147,6 +149,28 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({
                         </div>
                     </div>
 
+                    <div className="mb-4 bg-gray-50 p-2.5 rounded border border-gray-100 flex items-center justify-between gap-2">
+                        <span className="text-xs text-gray-600">Fraction Sizing</span>
+                        <div className="flex items-center gap-1 bg-white border border-gray-200 rounded p-0.5">
+                            <button
+                                type="button"
+                                onClick={() => setConfig({ ...config, axisFractionStyle: 'inline' })}
+                                className={`px-2 py-0.5 text-xs rounded transition-colors ${(config.axisFractionStyle || 'inline') === 'inline' ? 'bg-blue-100 text-blue-700 font-medium' : 'text-gray-500 hover:bg-gray-100'}`}
+                                title="Compact inline fraction sizing"
+                            >
+                                Inline
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setConfig({ ...config, axisFractionStyle: 'display' })}
+                                className={`px-2 py-0.5 text-xs rounded transition-colors ${config.axisFractionStyle === 'display' ? 'bg-blue-100 text-blue-700 font-medium' : 'text-gray-500 hover:bg-gray-100'}`}
+                                title="Full-size display fraction sizing"
+                            >
+                                Display
+                            </button>
+                        </div>
+                    </div>
+
                     <div className="space-y-4">
                         {/* X Axis Section */}
                         <div className="bg-gray-50 p-3 rounded border border-gray-100">
@@ -180,6 +204,14 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({
                                         Use π Steps
                                     </label>
                                 )}
+                                <label className="flex items-center gap-2 text-xs text-gray-600">
+                                    <input
+                                        type="checkbox"
+                                        checked={!!config.exactXAxis}
+                                        onChange={(e) => toggleExactX ? toggleExactX(e.target.checked) : setConfig({...config, exactXAxis: e.target.checked})}
+                                    />
+                                    Exact Values (Fractions)
+                                </label>
                             </div>
                             <div className="grid grid-cols-2 gap-2 mb-2">
                                 <div className="text-xs">
@@ -259,6 +291,14 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({
                                         Use π Steps
                                     </label>
                                 )}
+                                <label className="flex items-center gap-2 text-xs text-gray-600">
+                                    <input
+                                        type="checkbox"
+                                        checked={!!config.exactYAxis}
+                                        onChange={(e) => toggleExactY ? toggleExactY(e.target.checked) : setConfig({...config, exactYAxis: e.target.checked})}
+                                    />
+                                    Exact Values (Fractions)
+                                </label>
                                 <label className="flex items-center gap-2 text-xs text-gray-600 pt-1">
                                     <input type="checkbox" checked={!!config.breakYAxis} onChange={(e) => setConfig({...config, breakYAxis: e.target.checked})} />
                                     Show Broken Y-Axis Symbol

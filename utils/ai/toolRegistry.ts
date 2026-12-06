@@ -46,6 +46,9 @@ const GRAPH_CONFIG_SCHEMA = {
     showBorder: { type: 'boolean' },
     piXAxis: { type: 'boolean' },
     piYAxis: { type: 'boolean' },
+    exactXAxis: { type: 'boolean', description: 'Render X-axis tick labels as exact values (fractions, pi multiples, radicals).' },
+    exactYAxis: { type: 'boolean', description: 'Render Y-axis tick labels as exact values (fractions, pi multiples, radicals).' },
+    axisFractionStyle: { type: 'string', enum: ['inline', 'display'], description: 'Sizing style for axis fraction labels: "inline" (compact) or "display" (full size).' },
     showZeroLabel: {
       type: 'boolean',
       description: 'Show or hide the origin 0/O label. When omitted, autoZeroLabel applies automatically (matching browser behavior).'

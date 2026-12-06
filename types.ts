@@ -101,6 +101,9 @@ export interface GraphConfig {
   offsetYAxisLabelY: number;
   piXAxis: boolean;
   piYAxis: boolean;
+  exactXAxis?: boolean;
+  exactYAxis?: boolean;
+  axisFractionStyle?: 'inline' | 'display';
   showZeroLabel: boolean;
   showYZeroLabel?: boolean; // New: separate toggle for Y-axis zero
   autoZeroLabel?: boolean;

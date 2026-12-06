@@ -73,6 +73,7 @@ export interface ParseNode {
     style?: 'textbf' | 'textit' | 'underline';
     num?: ParseNode;
     den?: ParseNode;
+    fracStyle?: 'auto' | 'inline' | 'display';
     base?: ParseNode;
     sup?: ParseNode;
     sub?: ParseNode;
@@ -744,10 +745,11 @@ export class MathLayoutEngine {
             }
             if (tok.startsWith('\\') && tok !== '\\{' && tok !== '\\}') {
                 const cmd = tok.substring(1);
-                if (cmd === 'frac') {
+                if (cmd === 'frac' || cmd === 'tfrac' || cmd === 'dfrac') {
                     const num = this.parseArg(tokens);
                     const den = this.parseArg(tokens);
-                    nodes.push({ type: 'frac', num, den });
+                    const fracStyle = cmd === 'tfrac' ? 'inline' : cmd === 'dfrac' ? 'display' : 'auto';
+                    nodes.push({ type: 'frac', num, den, fracStyle });
                 } else if (cmd === 'sqrt') {
                     const content = this.parseArg(tokens);
                     nodes.push({ type: 'sqrt', children: [content] });
@@ -1188,18 +1190,43 @@ export class MathLayoutEngine {
         // FRACTION (TeX Appendix G, Rule 15b-e)
         if (node.type === 'frac') {
              const currentFracDepth = ctx.fracDepth || 0;
-             const fracScale = (currentFracDepth === 0 && ctx.depth === 0) ? 0.86 : 0.78;
+             const fracStyle = node.fracStyle || 'auto';
+             let fracScale: number;
+             let ruleThickFactor = 1.0;
+             let paddingFactor = 1.0;
+             let gapFactor = 1.0;
+             let numShiftFactor = 1.0;
+             let denShiftFactor = 1.0;
+
+             if (fracStyle === 'inline') {
+                 fracScale = (currentFracDepth === 0 && ctx.depth === 0) ? 0.70 : 0.58;
+                 ruleThickFactor = 0.85;
+                 paddingFactor = 0.75;
+                 gapFactor = 0.65;
+                 numShiftFactor = 0.80;
+                 denShiftFactor = 0.80;
+             } else if (fracStyle === 'display') {
+                 fracScale = (currentFracDepth === 0 && ctx.depth === 0) ? 1.0 : 0.85;
+                 ruleThickFactor = 1.0;
+                 paddingFactor = 1.15;
+                 gapFactor = 1.20;
+                 numShiftFactor = 1.25;
+                 denShiftFactor = 1.25;
+             } else {
+                 fracScale = (currentFracDepth === 0 && ctx.depth === 0) ? 0.86 : 0.78;
+             }
+
              const numCtx: StyleContext = { ...ctx, fontSize: fontSize * fracScale, fracDepth: currentFracDepth + 1 };
              const denCtx: StyleContext = { ...ctx, fontSize: fontSize * fracScale, fracDepth: currentFracDepth + 1, cramped: true };
              
              const num = this.makeBox(node.num || { type: 'char', val: '' }, numCtx);
              const den = this.makeBox(node.den || { type: 'char', val: '' }, denCtx);
              
-             const ruleThick = fontSize * this.metrics.fracRuleThickness;
+             const ruleThick = fontSize * this.metrics.fracRuleThickness * ruleThickFactor;
              const axisH = fontSize * this.metrics.axisHeight;
-             const padding = fontSize * this.metrics.fracPadding;
+             const padding = fontSize * this.metrics.fracPadding * paddingFactor;
              const outerMargin = fontSize * 0.045; // TeX \nulldelimiterspace outside fraction rule
-             const minGap = fontSize * this.metrics.fracGap;
+             const minGap = fontSize * this.metrics.fracGap * gapFactor;
  
              const barWidth = Math.max(num.width, den.width) + padding * 2;
              const totalWidth = barWidth + outerMargin * 2;
@@ -1210,11 +1237,11 @@ export class MathLayoutEngine {
              // u = numerator baseline shift UP from main baseline
              // v = denominator baseline shift DOWN from main baseline
              const u = Math.max(
-                 fontSize * this.metrics.fracNumShift,
+                 fontSize * this.metrics.fracNumShift * numShiftFactor,
                  axisH + ruleThick / 2 + minGap + num.descent
              );
              const v = Math.max(
-                 fontSize * this.metrics.fracDenShift,
+                 fontSize * this.metrics.fracDenShift * denShiftFactor,
                  -axisH + ruleThick / 2 + minGap + den.ascent
              );
              

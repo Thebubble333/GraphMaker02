@@ -5,6 +5,7 @@ import { TexEngine } from './textRenderer';
 import { LAYOUT_DEFAULTS } from '../constants';
 import * as math from 'mathjs';
 import { ptToSvgUnits } from './imageExport';
+import { tryFormatExact, FractionStyle } from './mathFormatting';
 
 /**
  * BaseGraphEngine: The "Set in Stone" Infrastructure.
@@ -56,6 +57,22 @@ export class BaseGraphEngine {
             this.marginRight += Math.max(0, xMetrics.width + LAYOUT_DEFAULTS.LABEL_PADDING - LAYOUT_DEFAULTS.MARGIN_RIGHT); // Ensure enough right space
         } else if (this.cfg.xLabelStyle === 'below-center') {
             this.marginBottom += xMetrics.height + 25;
+        }
+    }
+
+    // Reserve minimal extra edge margin for tall display fractions on edge-aligned axes
+    if (this.cfg.axisFractionStyle === 'display') {
+        if ((this.cfg.exactXAxis || this.cfg.piXAxis) && this.cfg.showXNumbers) {
+            const xAtBottom = this.cfg.xAxisAt === 'bottom' || (this.cfg.xAxisAt !== 'top' && this.cfg.yRange[0] >= 0);
+            const xAtTop = this.cfg.xAxisAt === 'top' || (this.cfg.xAxisAt !== 'bottom' && this.cfg.yRange[1] <= 0);
+            if (xAtBottom) this.marginBottom = Math.max(this.marginBottom, 44);
+            if (xAtTop) this.marginTop = Math.max(this.marginTop, 42);
+        }
+        if ((this.cfg.exactYAxis || this.cfg.piYAxis) && this.cfg.showYNumbers) {
+            const yAtLeft = this.cfg.yAxisAt === 'left' || (this.cfg.yAxisAt !== 'right' && this.cfg.xRange[0] >= 0);
+            const yAtRight = this.cfg.yAxisAt === 'right' || (this.cfg.yAxisAt !== 'left' && this.cfg.xRange[1] <= 0);
+            if (yAtLeft) this.marginLeft = Math.max(this.marginLeft, 42);
+            if (yAtRight) this.marginRight = Math.max(this.marginRight, 42);
         }
     }
 
@@ -166,7 +183,8 @@ export class BaseGraphEngine {
     return val.toFixed(decimals);
   }
 
-  formatPi(val: number): string {
+  formatPi(val: number, fractionStyle: FractionStyle = 'inline'): string {
+    const fracCmd = fractionStyle === 'inline' ? '\\tfrac' : fractionStyle === 'display' ? '\\dfrac' : '\\frac';
     const coeff = val / Math.PI;
     if (Math.abs(coeff) < 1e-5) return "0";
     if (Math.abs(Math.abs(coeff) - 1) < 1e-5) return coeff < 0 ? "-\\pi" : "\\pi";
@@ -177,13 +195,20 @@ export class BaseGraphEngine {
         const d = Number(f.d);
         if (d === 1) return n === 1 ? "\\pi" : n === -1 ? "-\\pi" : `${n}\\pi`;
         const numStr = Math.abs(n) === 1 ? "" : Math.abs(n).toString();
-        return `${n < 0 ? "-" : ""}\\frac{${numStr}\\pi}{${d}}`;
+        return `${n < 0 ? "-" : ""}${fracCmd}{${numStr}\\pi}{${d}}`;
     } catch { return (Math.round(coeff * 100)/100) + "\\pi"; }
   }
 
+  formatExactAxis(val: number, decimals: number, fractionStyle: FractionStyle = 'inline'): string {
+    return tryFormatExact(val, fractionStyle) ?? this.formatNumber(val, decimals);
+  }
+
   private generateSteps(min: number, max: number, step: number) {
-      const start = Math.ceil(min / step);
-      const end = Math.floor(max / step);
+      if (!isFinite(step) || step <= 1e-9) return [];
+      const eps = 1e-9;
+      const start = Math.ceil(min / step - eps);
+      const end = Math.floor(max / step + eps);
+      if (end - start > 500) return [];
       const res = [];
       for (let i = start; i <= end; i++) {
           let v = i * step;
@@ -513,9 +538,12 @@ export class BaseGraphEngine {
     const { xAxisY, yAxisX, yZ, isYBrokenTop } = this.getAxisPositions();
 
     // --- Numeric Ticks ---
+    const fracStyle: FractionStyle = c.axisFractionStyle || 'inline';
+
     if (c.showXNumbers && xAxisY !== null) {
         const isTop = c.xAxisAt === 'top' || isYBrokenTop || (!yZ && c.yRange[1] < 0 && c.xAxisAt !== 'bottom');
         const yOffset = isTop ? -12 : 16;
+        const baseAscent = c.fontSize * 0.68;
         this.generateSteps(c.xRange[0], c.xRange[1], c.majorStep[0]).forEach(x => {
             if (Math.abs(x) < 1e-9) {
                 if (!c.showZeroLabel) return;
@@ -523,8 +551,22 @@ export class BaseGraphEngine {
             }
 
             const [px] = this.mathToScreen(x, 0);
-            const lbl = c.piXAxis ? this.formatPi(x) : this.formatNumber(x, c.tickRounding[0]);
-            els.push(...this.texEngine.renderToSVG(lbl, px, xAxisY! + yOffset + c.offsetXAxisNumY, c.fontSize, 'black', 'middle', true));
+            const lbl = c.piXAxis
+                ? this.formatPi(x, fracStyle)
+                : c.exactXAxis
+                    ? this.formatExactAxis(x, c.tickRounding[0], fracStyle)
+                    : this.formatNumber(x, c.tickRounding[0]);
+
+            let labelY = xAxisY! + yOffset + c.offsetXAxisNumY;
+            if (lbl.includes('\\frac') || lbl.includes('\\tfrac') || lbl.includes('\\dfrac')) {
+                const m = this.texEngine.measure(lbl, c.fontSize, 'math');
+                if (isTop) {
+                    labelY -= Math.max(0, m.descent);
+                } else {
+                    labelY += Math.max(0, m.ascent - baseAscent);
+                }
+            }
+            els.push(...this.texEngine.renderToSVG(lbl, px, labelY, c.fontSize, 'black', 'middle', true));
         });
     }
     
@@ -545,18 +587,27 @@ export class BaseGraphEngine {
             }
 
             const [_, py] = this.mathToScreen(0, y);
-            const lbl = c.piYAxis ? this.formatPi(y) : this.formatNumber(y, c.tickRounding[1]);
+            const lbl = c.piYAxis
+                ? this.formatPi(y, fracStyle)
+                : c.exactYAxis
+                    ? this.formatExactAxis(y, c.tickRounding[1], fracStyle)
+                    : this.formatNumber(y, c.tickRounding[1]);
             // Adjust label position if using exterior ticks
             const xOffset = c.yAxisAt === 'left' ? -8 : c.yAxisAt === 'right' ? 8 : -8;
             const align = c.yAxisAt === 'right' ? 'start' : 'end';
+            const isFrac = lbl.includes('\\frac') || lbl.includes('\\tfrac') || lbl.includes('\\dfrac');
 
-            // If X-axis is directly at this Y tick (connected mode when y=0 is out of range) and crosses the Y-axis,
-            // shift the label slightly off the X-axis line so the X-axis doesn't strike through the digits.
-            let labelY = py + (c.fontSize * 0.3);
+            // Align fraction bar (at baseline - 0.25*fontSize) directly with the Y tick line
+            let labelY = py + (c.fontSize * (isFrac ? 0.25 : 0.3));
             if (!yZ && !c.breakYAxis && c.showXAxis && xAxisY !== null && Math.abs(py - xAxisY) < 2) {
                 const xCrossesLabelSide = align === 'end' ? (xStart < yAxisX - 2) : (xEnd > yAxisX + 2);
                 if (xCrossesLabelSide) {
-                    labelY = c.yRange[0] > 0 ? py - 6 : py + c.fontSize;
+                    if (isFrac) {
+                        const m = this.texEngine.measure(lbl, c.fontSize, 'math');
+                        labelY = c.yRange[0] > 0 ? py - 6 - m.descent : py + 6 + m.ascent;
+                    } else {
+                        labelY = c.yRange[0] > 0 ? py - 6 : py + c.fontSize;
+                    }
                 }
             }
 
