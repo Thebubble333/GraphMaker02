@@ -307,26 +307,19 @@ const NetworkGrapher: React.FC = () => {
         if (!result.changed) return;
 
         forceSnapshot();
-        let nextNodes = result.nodes;
-        let nextEdges = result.edges;
+        const opt = optimizeLabelPlacements(
+            result.nodes,
+            result.edges,
+            globalEdgeLabelProximity,
+            globalVertexLabelProximity,
+            edgeLabelClearanceRatio,
+            globalVertexStyle,
+            globalNodeRadius,
+            'all'
+        );
 
-        if (updateOnDrop || livePhysicsUpdate) {
-            const opt = optimizeLabelPlacements(
-                nextNodes,
-                nextEdges,
-                globalEdgeLabelProximity,
-                globalVertexLabelProximity,
-                edgeLabelClearanceRatio,
-                globalVertexStyle,
-                globalNodeRadius,
-                'all'
-            );
-            nextNodes = opt.nodes;
-            nextEdges = opt.edges;
-        }
-
-        setNodes(nextNodes);
-        setEdges(nextEdges);
+        setNodes(opt.nodes);
+        setEdges(opt.edges);
     };
 
     const applyMatrixToGraph = (
