@@ -1493,3 +1493,178 @@ export const computeDraggedCut = (
     };
 };
 
+export type AlignmentAction =
+    | 'align-left'
+    | 'align-center'
+    | 'align-right'
+    | 'align-top'
+    | 'align-middle'
+    | 'align-bottom'
+    | 'distribute-horizontal'
+    | 'distribute-vertical';
+
+export const computeAlignedOrDistributedGraph = (
+    nodes: NetworkNode[],
+    edges: NetworkEdge[],
+    selectedNodeIds: string[],
+    action: AlignmentAction
+): { nodes: NetworkNode[]; edges: NetworkEdge[]; changed: boolean } => {
+    const selectedSet = new Set(selectedNodeIds);
+    const selected = nodes.filter(n => selectedSet.has(n.id));
+
+    const isDistribute = action === 'distribute-horizontal' || action === 'distribute-vertical';
+    if (isDistribute ? selected.length < 3 : selected.length < 2) {
+        return { nodes, edges, changed: false };
+    }
+
+    const newPosMap = new Map<string, { x: number; y: number }>();
+
+    if (action === 'align-left') {
+        const minX = Math.min(...selected.map(n => n.x));
+        selected.forEach(n => newPosMap.set(n.id, { x: minX, y: n.y }));
+    } else if (action === 'align-center') {
+        const minX = Math.min(...selected.map(n => n.x));
+        const maxX = Math.max(...selected.map(n => n.x));
+        const midX = (minX + maxX) / 2;
+        selected.forEach(n => newPosMap.set(n.id, { x: midX, y: n.y }));
+    } else if (action === 'align-right') {
+        const maxX = Math.max(...selected.map(n => n.x));
+        selected.forEach(n => newPosMap.set(n.id, { x: maxX, y: n.y }));
+    } else if (action === 'align-top') {
+        const minY = Math.min(...selected.map(n => n.y));
+        selected.forEach(n => newPosMap.set(n.id, { x: n.x, y: minY }));
+    } else if (action === 'align-middle') {
+        const minY = Math.min(...selected.map(n => n.y));
+        const maxY = Math.max(...selected.map(n => n.y));
+        const midY = (minY + maxY) / 2;
+        selected.forEach(n => newPosMap.set(n.id, { x: n.x, y: midY }));
+    } else if (action === 'align-bottom') {
+        const maxY = Math.max(...selected.map(n => n.y));
+        selected.forEach(n => newPosMap.set(n.id, { x: n.x, y: maxY }));
+    } else if (action === 'distribute-horizontal') {
+        const sorted = [...selected].sort((a, b) => a.x - b.x || a.y - b.y);
+        const firstX = sorted[0].x;
+        const lastX = sorted[sorted.length - 1].x;
+        const step = (lastX - firstX) / (sorted.length - 1);
+        sorted.forEach((n, idx) => {
+            newPosMap.set(n.id, { x: firstX + idx * step, y: n.y });
+        });
+    } else if (action === 'distribute-vertical') {
+        const sorted = [...selected].sort((a, b) => a.y - b.y || a.x - b.x);
+        const firstY = sorted[0].y;
+        const lastY = sorted[sorted.length - 1].y;
+        const step = (lastY - firstY) / (sorted.length - 1);
+        sorted.forEach((n, idx) => {
+            newPosMap.set(n.id, { x: n.x, y: firstY + idx * step });
+        });
+    }
+
+    let changed = false;
+    const oldNodeMap = new Map<string, NetworkNode>();
+    nodes.forEach(n => oldNodeMap.set(n.id, n));
+
+    const nextNodes = nodes.map(n => {
+        const target = newPosMap.get(n.id);
+        if (!target) return n;
+        if (Math.abs(target.x - n.x) > 1e-6 || Math.abs(target.y - n.y) > 1e-6) {
+            changed = true;
+            return { ...n, x: target.x, y: target.y };
+        }
+        return n;
+    });
+
+    if (!changed) {
+        return { nodes, edges, changed: false };
+    }
+
+    const nextNodeMap = new Map<string, NetworkNode>();
+    nextNodes.forEach(n => nextNodeMap.set(n.id, n));
+
+    const nextEdges = edges.map(edge => {
+        if (edge.isLoop) {
+            if (newPosMap.has(edge.from) && edge.cp1) {
+                const oldNode = oldNodeMap.get(edge.from);
+                const newNode = nextNodeMap.get(edge.from);
+                if (oldNode && newNode) {
+                    return {
+                        ...edge,
+                        cp1: {
+                            x: edge.cp1.x + (newNode.x - oldNode.x),
+                            y: edge.cp1.y + (newNode.y - oldNode.y)
+                        }
+                    };
+                }
+            }
+            return edge;
+        }
+
+        if (!edge.isCurve || !edge.cp1) return edge;
+        if (!newPosMap.has(edge.from) && !newPosMap.has(edge.to)) return edge;
+
+        const fn0 = oldNodeMap.get(edge.from);
+        const tn0 = oldNodeMap.get(edge.to);
+        const fn1 = nextNodeMap.get(edge.from);
+        const tn1 = nextNodeMap.get(edge.to);
+        if (!fn0 || !tn0 || !fn1 || !tn1) return edge;
+
+        const dfx = fn1.x - fn0.x;
+        const dfy = fn1.y - fn0.y;
+        const dtx = tn1.x - tn0.x;
+        const dty = tn1.y - tn0.y;
+
+        if (Math.abs(dfx - dtx) < 1e-6 && Math.abs(dfy - dty) < 1e-6) {
+            return {
+                ...edge,
+                cp1: { x: edge.cp1.x + dfx, y: edge.cp1.y + dfy }
+            };
+        }
+
+        const dx0 = tn0.x - fn0.x;
+        const dy0 = tn0.y - fn0.y;
+        const L0 = Math.hypot(dx0, dy0);
+        const dx1 = tn1.x - fn1.x;
+        const dy1 = tn1.y - fn1.y;
+        const L1 = Math.hypot(dx1, dy1);
+
+        if (L0 < 1e-3 || L1 < 1e-3) {
+            return {
+                ...edge,
+                cp1: {
+                    x: edge.cp1.x + (dfx + dtx) / 2,
+                    y: edge.cp1.y + (dfy + dty) / 2
+                }
+            };
+        }
+
+        const u0x = dx0 / L0;
+        const u0y = dy0 / L0;
+        const n0x = -u0y;
+        const n0y = u0x;
+        const m0x = (fn0.x + tn0.x) / 2;
+        const m0y = (fn0.y + tn0.y) / 2;
+
+        const dCpX = edge.cp1.x - m0x;
+        const dCpY = edge.cp1.y - m0y;
+        const tProj = (dCpX * u0x + dCpY * u0y) / L0;
+        const hPerp = dCpX * n0x + dCpY * n0y;
+
+        const u1x = dx1 / L1;
+        const u1y = dy1 / L1;
+        const n1x = -u1y;
+        const n1y = u1x;
+        const m1x = (fn1.x + tn1.x) / 2;
+        const m1y = (fn1.y + tn1.y) / 2;
+
+        return {
+            ...edge,
+            cp1: {
+                x: m1x + tProj * L1 * u1x + hPerp * n1x,
+                y: m1y + tProj * L1 * u1y + hPerp * n1y
+            }
+        };
+    });
+
+    return { nodes: nextNodes, edges: nextEdges, changed: true };
+};
+
+

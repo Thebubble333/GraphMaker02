@@ -6,6 +6,7 @@ import {
     NetworkEdge,
     NetworkCut,
     VertexDisplayStyle,
+    AlignmentAction,
     MATRIX_PRESETS,
     PRECEDENCE_PRESETS,
     generateRegularPolygon,
@@ -15,6 +16,7 @@ import {
     parseAdjacencyMatrix,
     generateActivityNetwork
 } from '../../utils/networkGenerators';
+import { NetworkAlignPanel } from './NetworkAlignControls';
 
 interface NetworkSidebarProps {
     inputType: 'manual' | 'matrix' | 'precedence' | 'regular' | 'settings';
@@ -88,6 +90,7 @@ interface NetworkSidebarProps {
     handleSyncMatrixFromGraph: () => void;
     handleExtractPrecedenceFromGraph: () => void;
     handleAutoFitCanvas: () => void;
+    onAlignVertices: (action: AlignmentAction) => void;
 }
 
 export const NetworkSidebar: React.FC<NetworkSidebarProps> = ({
@@ -151,7 +154,8 @@ export const NetworkSidebar: React.FC<NetworkSidebarProps> = ({
     handleClearMatrixEdges,
     handleSyncMatrixFromGraph,
     handleExtractPrecedenceFromGraph,
-    handleAutoFitCanvas
+    handleAutoFitCanvas,
+    onAlignVertices
 }) => {
     const parsedMatrix = parseAdjacencyMatrix(matrixInput);
 
@@ -894,6 +898,12 @@ export const NetworkSidebar: React.FC<NetworkSidebarProps> = ({
                             {selectedNodes.length} vertices, {selectedEdges.length} edges,{' '}
                             {selectedCuts.length} cuts selected.
                         </p>
+                        {selectedNodes.length >= 2 && (
+                            <NetworkAlignPanel
+                                selectedCount={selectedNodes.length}
+                                onAlign={onAlignVertices}
+                            />
+                        )}
                         <button
                             className="w-full bg-red-50 text-red-600 border border-red-200 py-2 rounded text-sm font-medium flex items-center justify-center gap-2 hover:bg-red-100 transition-colors"
                             onClick={() => {

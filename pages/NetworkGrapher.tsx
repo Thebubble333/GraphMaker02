@@ -30,6 +30,7 @@ import {
     NetworkCut,
     NetworkMode,
     VertexDisplayStyle,
+    AlignmentAction,
     MATRIX_PRESETS,
     optimizeLabelPlacements,
     computeNetworkAutoFit,
@@ -37,10 +38,15 @@ import {
     computeDraggedNodesAndEdges,
     computeDraggedVertexLabelOffset,
     computeDraggedEdgeLabelOffset,
-    computeDraggedCut
+    computeDraggedCut,
+    computeAlignedOrDistributedGraph
 } from '../utils/networkLogic';
 import { NetworkCanvas } from '../components/network/NetworkCanvas';
 import { NetworkSidebar } from '../components/network/NetworkSidebar';
+import {
+    NetworkAlignDropdown,
+    ALIGN_ACTION_ITEMS
+} from '../components/network/NetworkAlignControls';
 
 export type {
     NetworkNode,
@@ -136,6 +142,10 @@ const NetworkGrapher: React.FC = () => {
     );
 
     const svgRef = useRef<SVGSVGElement>(null);
+    const selectionBoxBaseRef = useRef<{ nodes: string[]; edges: string[] }>({
+        nodes: [],
+        edges: []
+    });
 
     // View & Input states
     const [inputType, setInputType] = useState<
@@ -292,6 +302,33 @@ const NetworkGrapher: React.FC = () => {
         setCuts(fit.cuts);
     };
 
+    const handleAlignVertices = (action: AlignmentAction) => {
+        const result = computeAlignedOrDistributedGraph(nodes, edges, selectedNodes, action);
+        if (!result.changed) return;
+
+        forceSnapshot();
+        let nextNodes = result.nodes;
+        let nextEdges = result.edges;
+
+        if (updateOnDrop || livePhysicsUpdate) {
+            const opt = optimizeLabelPlacements(
+                nextNodes,
+                nextEdges,
+                globalEdgeLabelProximity,
+                globalVertexLabelProximity,
+                edgeLabelClearanceRatio,
+                globalVertexStyle,
+                globalNodeRadius,
+                'all'
+            );
+            nextNodes = opt.nodes;
+            nextEdges = opt.edges;
+        }
+
+        setNodes(nextNodes);
+        setEdges(nextEdges);
+    };
+
     const applyMatrixToGraph = (
         matrixStr: string,
         isDirected: boolean,
@@ -441,6 +478,52 @@ const NetworkGrapher: React.FC = () => {
         e.stopPropagation();
         const node = nodes.find(n => n.id === nodeId);
         if (!node) return;
+
+        if (selectedNodes.length >= 2 && selectedNodes.includes(nodeId)) {
+            const items: ContextMenuItem[] = [];
+            ALIGN_ACTION_ITEMS.forEach((item, idx) => {
+                if (selectedNodes.length < item.minSelected) return;
+                const Icon = item.Icon;
+                const prev = idx > 0 ? ALIGN_ACTION_ITEMS[idx - 1] : null;
+                items.push({
+                    label: item.label,
+                    icon: <Icon size={14} />,
+                    dividerBefore: Boolean(prev && prev.group !== item.group),
+                    onClick: () => handleAlignVertices(item.action)
+                });
+            });
+
+            items.push({
+                label: `Delete ${selectedNodes.length} Selected Vertices`,
+                icon: <Trash2 className="w-3.5 h-3.5" />,
+                danger: true,
+                dividerBefore: true,
+                onClick: () => {
+                    forceSnapshot();
+                    setEdges(prev =>
+                        prev.filter(
+                            ed =>
+                                !selectedEdges.includes(ed.id) &&
+                                !selectedNodes.includes(ed.from) &&
+                                !selectedNodes.includes(ed.to)
+                        )
+                    );
+                    setNodes(prev => prev.filter(n => !selectedNodes.includes(n.id)));
+                    setCuts(prev => prev.filter(c => !selectedCuts.includes(c.id)));
+                    setSelectedNodes([]);
+                    setSelectedEdges([]);
+                    setSelectedCuts([]);
+                }
+            });
+
+            setContextMenu({
+                x: e.clientX,
+                y: e.clientY,
+                title: `${selectedNodes.length} Vertices Selected`,
+                items
+            });
+            return;
+        }
 
         setSelectedNodes([nodeId]);
         setSelectedEdges([]);
@@ -836,23 +919,33 @@ const NetworkGrapher: React.FC = () => {
             }
             setNodes(allNodes);
         } else if (mode === 'select') {
-            setSelectedNodes([]);
-            setSelectedEdges([]);
-            setSelectedCuts([]);
+            const isAdditive = e.shiftKey || e.ctrlKey || e.metaKey;
+            if (isAdditive) {
+                selectionBoxBaseRef.current = {
+                    nodes: [...selectedNodes],
+                    edges: [...selectedEdges]
+                };
+            } else {
+                selectionBoxBaseRef.current = { nodes: [], edges: [] };
+                setSelectedNodes([]);
+                setSelectedEdges([]);
+                setSelectedCuts([]);
+            }
             setSelectionBox({ startX: x, startY: y, currentX: x, currentY: y });
         }
     };
 
     const handleNodePointerDown = (e: ReactMouseEvent, nodeId: string) => {
         if (e.button === 2) return;
-        forceSnapshot();
         e.stopPropagation();
         const coords = getMouseCoords(e);
 
         if (mode === 'addNode') {
+            forceSnapshot();
             setMode('select');
             setSelectedNodes([nodeId]);
             setSelectedEdges([]);
+            setSelectedCuts([]);
             setDraggingNodes([nodeId]);
             setDragInfo({
                 startX: coords.x,
@@ -862,11 +955,34 @@ const NetworkGrapher: React.FC = () => {
                 initialCuts: cuts
             });
         } else if (mode === 'select') {
+            const isMultiToggle = e.shiftKey || e.ctrlKey || e.metaKey;
+            if (isMultiToggle) {
+                if (selectedNodes.includes(nodeId)) {
+                    setSelectedNodes(selectedNodes.filter(id => id !== nodeId));
+                    return;
+                }
+                const nextSelected = [...selectedNodes, nodeId];
+                setSelectedNodes(nextSelected);
+                setSelectedCuts([]);
+                forceSnapshot();
+                setDraggingNodes(nextSelected);
+                setDragInfo({
+                    startX: coords.x,
+                    startY: coords.y,
+                    initialNodes: nodes,
+                    initialEdges: edges,
+                    initialCuts: cuts
+                });
+                return;
+            }
+
+            forceSnapshot();
             let newSelected = selectedNodes;
             if (!selectedNodes.includes(nodeId)) {
                 newSelected = [nodeId];
                 setSelectedNodes(newSelected);
                 setSelectedEdges([]);
+                setSelectedCuts([]);
             }
             setDraggingNodes(newSelected);
             setDragInfo({
@@ -877,6 +993,7 @@ const NetworkGrapher: React.FC = () => {
                 initialCuts: cuts
             });
         } else if (mode === 'addLoop') {
+            forceSnapshot();
             const node = nodes.find(n => n.id === nodeId);
             if (node) {
                 const newEdge: NetworkEdge = {
@@ -898,6 +1015,7 @@ const NetworkGrapher: React.FC = () => {
                 setEdgeStartNode(nodeId);
             } else {
                 if (edgeStartNode !== nodeId) {
+                    forceSnapshot();
                     const newEdge: NetworkEdge = {
                         id: uuidv4(),
                         from: edgeStartNode,
@@ -1100,23 +1218,23 @@ const NetworkGrapher: React.FC = () => {
             const minY = Math.min(selectionBox.startY, coords.y);
             const maxY = Math.max(selectionBox.startY, coords.y);
 
-            setSelectedNodes(
-                nodes
-                    .filter(n => n.x >= minX && n.x <= maxX && n.y >= minY && n.y <= maxY)
-                    .map(n => n.id)
-            );
-            setSelectedEdges(
-                edges
-                    .filter(edge => {
-                        const fn = nodes.find(n => n.id === edge.from);
-                        const tn = nodes.find(n => n.id === edge.to);
-                        if (!fn || !tn) return false;
-                        const mx = edge.isLoop ? edge.cp1?.x ?? fn.x : (fn.x + tn.x) / 2;
-                        const my = edge.isLoop ? edge.cp1?.y ?? fn.y - 60 : (fn.y + tn.y) / 2;
-                        return mx >= minX && mx <= maxX && my >= minY && my <= maxY;
-                    })
-                    .map(e => e.id)
-            );
+            const boxedNodes = nodes
+                .filter(n => n.x >= minX && n.x <= maxX && n.y >= minY && n.y <= maxY)
+                .map(n => n.id);
+            const boxedEdges = edges
+                .filter(edge => {
+                    const fn = nodes.find(n => n.id === edge.from);
+                    const tn = nodes.find(n => n.id === edge.to);
+                    if (!fn || !tn) return false;
+                    const mx = edge.isLoop ? edge.cp1?.x ?? fn.x : (fn.x + tn.x) / 2;
+                    const my = edge.isLoop ? edge.cp1?.y ?? fn.y - 60 : (fn.y + tn.y) / 2;
+                    return mx >= minX && mx <= maxX && my >= minY && my <= maxY;
+                })
+                .map(e => e.id);
+
+            const base = selectionBoxBaseRef.current;
+            setSelectedNodes(Array.from(new Set([...base.nodes, ...boxedNodes])));
+            setSelectedEdges(Array.from(new Set([...base.edges, ...boxedEdges])));
         } else if (dragInfo) {
             const dx = coords.x - dragInfo.startX;
             const dy = coords.y - dragInfo.startY;
@@ -1320,6 +1438,23 @@ const NetworkGrapher: React.FC = () => {
                 e.preventDefault();
                 redo();
                 return;
+            } else if (cmdOrCtrl && e.key.toLowerCase() === 'a') {
+                if (
+                    document.activeElement?.tagName === 'INPUT' ||
+                    document.activeElement?.tagName === 'TEXTAREA' ||
+                    document.activeElement?.tagName === 'SELECT'
+                )
+                    return;
+                e.preventDefault();
+                setMode('select');
+                setSelectedNodes(nodes.map(n => n.id));
+                setSelectedEdges([]);
+                setSelectedCuts([]);
+            } else if (e.key === 'Escape') {
+                setSelectedNodes([]);
+                setSelectedEdges([]);
+                setSelectedCuts([]);
+                setEdgeStartNode(null);
             } else if (e.key === 'Backspace' || e.key === 'Delete') {
                 if (
                     document.activeElement?.tagName === 'INPUT' ||
@@ -1346,7 +1481,7 @@ const NetworkGrapher: React.FC = () => {
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [selectedNodes, selectedEdges, selectedCuts, undo, redo, forceSnapshot]);
+    }, [nodes, selectedNodes, selectedEdges, selectedCuts, undo, redo, forceSnapshot]);
 
     const singleSelectedNode =
         selectedNodes.length === 1 && selectedEdges.length === 0 && selectedCuts.length === 0
@@ -1571,6 +1706,12 @@ const NetworkGrapher: React.FC = () => {
                     </div>
                 </div>
 
+                {/* PowerPoint-style Align & Distribute Dropdown */}
+                <NetworkAlignDropdown
+                    selectedCount={selectedNodes.length}
+                    onAlign={handleAlignVertices}
+                />
+
                 <div className="flex justify-end flex-1 ml-auto">
                     <GraphToolbar
                         previewScale={previewScale}
@@ -1657,6 +1798,7 @@ const NetworkGrapher: React.FC = () => {
                     handleSyncMatrixFromGraph={handleSyncMatrixFromGraph}
                     handleExtractPrecedenceFromGraph={handleExtractPrecedenceFromGraph}
                     handleAutoFitCanvas={handleAutoFitCanvas}
+                    onAlignVertices={handleAlignVertices}
                 />
 
                 <div ref={containerRef} className="flex-1 relative bg-neutral-100 overflow-auto p-4 flex canvas-viewport">
