@@ -575,6 +575,7 @@ export const NetworkCanvas: React.FC<NetworkCanvasProps> = ({
                                         fontFamily="Times New Roman, serif"
                                         fill="black"
                                         pointerEvents="none"
+                                        style={{ userSelect: 'none' }}
                                     >
                                         {node.label}
                                     </text>

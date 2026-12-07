@@ -694,155 +694,371 @@ export const optimizeLabelPlacements = (
     }
 
     // 2. Edge Labels
-    const resEdges =
-        mode === 'vertex'
-            ? currentEdges
-            : currentEdges.map(e => {
-                  if (!e.label) return e;
+    if (mode === 'vertex') {
+        return { nodes: resNodes, edges: currentEdges };
+    }
 
-                  const fn = resNodes.find(n => n.id === e.from);
-                  const tn = resNodes.find(n => n.id === e.to);
-                  if (!fn || !tn) return e;
+    const nodeById = new Map<string, NetworkNode>();
+    resNodes.forEach(n => nodeById.set(n.id, n));
 
-                  let midX = 0;
-                  let midY = 0;
-                  let dx = 0;
-                  let dy = 0;
+    const distRectToRect = (
+        x1: number,
+        y1: number,
+        w1: number,
+        h1: number,
+        x2: number,
+        y2: number,
+        w2: number,
+        h2: number
+    ) => {
+        const gapX = Math.abs(x1 - x2) - (w1 + w2) / 2;
+        const gapY = Math.abs(y1 - y2) - (h1 + h2) / 2;
+        if (gapX < 0 && gapY < 0) return -Math.min(-gapX, -gapY);
+        return Math.hypot(Math.max(gapX, 0), Math.max(gapY, 0));
+    };
 
-                  if (e.isLoop) {
-                      midX = e.cp1 ? e.cp1.x : fn.x;
-                      midY = e.cp1 ? e.cp1.y : fn.y - 60;
-                      dx = midX - fn.x;
-                      dy = midY - fn.y;
-                      const temp = dx;
-                      dx = dy;
-                      dy = -temp;
-                      if (dx === 0 && dy === 0) {
-                          dx = 1;
-                          dy = 0;
-                      }
-                  } else if (e.isCurve && e.cp1) {
-                      midX = 0.25 * fn.x + 0.5 * e.cp1.x + 0.25 * tn.x;
-                      midY = 0.25 * fn.y + 0.5 * e.cp1.y + 0.25 * tn.y;
-                      dx = tn.x - fn.x;
-                      dy = tn.y - fn.y;
-                  } else {
-                      midX = (fn.x + tn.x) / 2;
-                      midY = (fn.y + tn.y) / 2;
-                      dx = tn.x - fn.x;
-                      dy = tn.y - fn.y;
-                  }
+    // Precompute polyline segments for every edge so curved edges & loops are avoided accurately
+    const edgeSegments = new Map<string, { x1: number; y1: number; x2: number; y2: number }[]>();
+    currentEdges.forEach(oe => {
+        const ofn = nodeById.get(oe.from);
+        const otn = nodeById.get(oe.to);
+        if (!ofn || !otn) return;
 
-                  const len = Math.hypot(dx, dy) || 1;
-                  const tx = dx / len;
-                  const ty = dy / len;
-                  const nx = -ty;
-                  const ny = tx;
+        if (oe.isLoop) {
+            const peakX = oe.cp1 ? oe.cp1.x : ofn.x;
+            const peakY = oe.cp1 ? oe.cp1.y : ofn.y - 60;
+            const ldx = peakX - ofn.x;
+            const ldy = peakY - ofn.y;
+            let ldist = Math.hypot(ldx, ldy);
+            if (ldist < 5) ldist = 60;
+            const ux = ldx / ldist;
+            const uy = ldy / ldist;
+            const vx = -uy;
+            const vy = ux;
+            const ra = ldist / 2;
+            const rb = ra * (oe.loopRadiusY !== undefined ? oe.loopRadiusY : 1.0);
+            const cx = ofn.x + ra * ux;
+            const cy = ofn.y + ra * uy;
+            const segs: { x1: number; y1: number; x2: number; y2: number }[] = [];
+            const steps = 12;
+            for (let i = 0; i < steps; i++) {
+                const t0 = -Math.PI / 2 + (i / steps) * 2 * Math.PI;
+                const t1 = -Math.PI / 2 + ((i + 1) / steps) * 2 * Math.PI;
+                segs.push({
+                    x1: cx + rb * Math.cos(t0) * vx + ra * Math.sin(t0) * ux,
+                    y1: cy + rb * Math.cos(t0) * vy + ra * Math.sin(t0) * uy,
+                    x2: cx + rb * Math.cos(t1) * vx + ra * Math.sin(t1) * ux,
+                    y2: cy + rb * Math.cos(t1) * vy + ra * Math.sin(t1) * uy
+                });
+            }
+            edgeSegments.set(oe.id, segs);
+        } else if (oe.isCurve && oe.cp1) {
+            const segs: { x1: number; y1: number; x2: number; y2: number }[] = [];
+            const steps = 8;
+            let prevX = ofn.x;
+            let prevY = ofn.y;
+            for (let i = 1; i <= steps; i++) {
+                const u = i / steps;
+                const inv = 1 - u;
+                const curX = inv * inv * ofn.x + 2 * inv * u * oe.cp1.x + u * u * otn.x;
+                const curY = inv * inv * ofn.y + 2 * inv * u * oe.cp1.y + u * u * otn.y;
+                segs.push({ x1: prevX, y1: prevY, x2: curX, y2: curY });
+                prevX = curX;
+                prevY = curY;
+            }
+            edgeSegments.set(oe.id, segs);
+        } else {
+            edgeSegments.set(oe.id, [{ x1: ofn.x, y1: ofn.y, x2: otn.x, y2: otn.y }]);
+        }
+    });
 
-                  const dist = globalEdgeLabelProximity;
-                  const c1 = { x: nx * dist, y: ny * dist };
-                  const c2 = { x: -nx * dist, y: -ny * dist };
+    interface PlacedEdgeLabel {
+        edgeId: string;
+        x: number;
+        y: number;
+        w: number;
+        h: number;
+    }
 
-                  const d1 = Math.hypot(midX + c1.x - cmX, midY + c1.y - cmY);
-                  const d2 = Math.hypot(midX + c2.x - cmX, midY + c2.y - cmY);
-                  const pref_N_dir = d1 > d2 ? 1 : -1;
+    const placedLabelsByEdge = new Map<string, PlacedEdgeLabel>();
+    const edgeOffsets = new Map<string, { x: number; y: number }>();
 
-                  const maxT = len * 0.25;
-                  let best_t = 0;
-                  let best_n = 0;
-                  let best_dir = pref_N_dir;
-                  let best_score = -Infinity;
+    const placeSingleEdgeLabel = (e: NetworkEdge) => {
+        if (!e.label) return;
+        const fn = nodeById.get(e.from);
+        const tn = nodeById.get(e.to);
+        if (!fn || !tn) return;
 
-                  const checkClearance = (candT: number, candN: number, dir: number) => {
-                      const px = midX + candT * tx + candN * dir * nx;
-                      const py = midY + candT * ty + candN * dir * ny;
+        const dist = Math.abs(globalEdgeLabelProximity);
+        const distSign = globalEdgeLabelProximity >= 0 ? 1 : -1;
+        const lw = Math.max(14, e.label.length * 7.5 + 4);
+        const lh = 15;
+        const labelHalfSize = Math.min(lw, lh) * 0.45;
 
-                      let minOtherDist = Infinity;
+        let midX = 0;
+        let midY = 0;
+        let tx = 1;
+        let ty = 0;
+        let nx = 0;
+        let ny = -1;
+        let len = 1;
+        let defOffX = 0;
+        let defOffY = 0;
+        let pref_N_dir = 1;
 
-                      currentEdges.forEach(oe => {
-                          if (oe.id === e.id) return;
-                          const ofn = resNodes.find(n => n.id === oe.from);
-                          const otn = resNodes.find(n => n.id === oe.to);
-                          if (ofn && otn) {
-                              const d = distToSegment(px, py, ofn.x, ofn.y, otn.x, otn.y).dist;
-                              if (d < minOtherDist) minOtherDist = d;
-                          }
-                      });
+        if (e.isLoop) {
+            midX = e.cp1 ? e.cp1.x : fn.x;
+            midY = e.cp1 ? e.cp1.y : fn.y - 60;
+            const ldx = midX - fn.x;
+            const ldy = midY - fn.y;
+            const ldist = Math.hypot(ldx, ldy) || 1;
+            nx = ldx / ldist;
+            ny = ldy / ldist;
+            tx = -ny;
+            ty = nx;
+            len = Math.max(ldist, 40);
+            defOffX = nx * globalEdgeLabelProximity;
+            defOffY = ny * globalEdgeLabelProximity;
+            pref_N_dir = distSign;
+        } else {
+            if (e.isCurve && e.cp1) {
+                midX = 0.25 * fn.x + 0.5 * e.cp1.x + 0.25 * tn.x;
+                midY = 0.25 * fn.y + 0.5 * e.cp1.y + 0.25 * tn.y;
+            } else {
+                midX = (fn.x + tn.x) / 2;
+                midY = (fn.y + tn.y) / 2;
+            }
+            const edx = tn.x - fn.x;
+            const edy = tn.y - fn.y;
+            len = Math.hypot(edx, edy) || 1;
+            tx = edx / len;
+            ty = edy / len;
+            nx = -ty;
+            ny = tx;
 
-                      resNodes.forEach(on => {
-                          if (on.id !== e.from && on.id !== e.to) {
-                              const d = Math.hypot(on.x - px, on.y - py);
-                              const actualRadius = globalNodeRadius || 15;
-                              if (d - actualRadius < minOtherDist) {
-                                  minOtherDist = Math.max(0, d - actualRadius);
-                              }
-                          }
+            // Match NetworkCanvas.tsx default offset formula EXACTLY (including dot === 0)
+            const vcx = midX - cmX;
+            const vcy = midY - cmY;
+            const dot = nx * vcx + ny * vcy;
+            const canvasOutDir = dot >= 0 ? 1 : -1;
+            defOffX = canvasOutDir * nx * globalEdgeLabelProximity;
+            defOffY = canvasOutDir * ny * globalEdgeLabelProximity;
+            pref_N_dir = canvasOutDir * distSign;
+        }
 
-                          if (on.label && on.labelOffset) {
-                              const vlx = on.x + on.labelOffset.x;
-                              const vly = on.y + on.labelOffset.y;
-                              const vlw = Math.max(20, on.label.length * 8);
-                              const vlh = 16;
-                              const d = distPointToRect(px, py, vlx, vly, vlw, vlh);
-                              if (d < minOtherDist) minOtherDist = d;
-                          }
-                      });
+        const evalPointOnEdge = (frac: number) => {
+            if (e.isLoop) {
+                const candT = frac * len;
+                return { ax: midX + candT * tx, ay: midY + candT * ty, anx: nx, any: ny };
+            }
+            if (e.isCurve && e.cp1) {
+                const u = Math.max(0.15, Math.min(0.85, 0.5 + frac));
+                const inv = 1 - u;
+                const ax = inv * inv * fn.x + 2 * inv * u * e.cp1.x + u * u * tn.x;
+                const ay = inv * inv * fn.y + 2 * inv * u * e.cp1.y + u * u * tn.y;
+                const dux = 2 * inv * (e.cp1.x - fn.x) + 2 * u * (tn.x - e.cp1.x);
+                const duy = 2 * inv * (e.cp1.y - fn.y) + 2 * u * (tn.y - e.cp1.y);
+                const dLen = Math.hypot(dux, duy) || 1;
+                return { ax, ay, anx: -duy / dLen, any: dux / dLen };
+            }
+            const candT = frac * len;
+            return { ax: midX + candT * tx, ay: midY + candT * ty, anx: nx, any: ny };
+        };
 
-                      return minOtherDist >= edgeLabelClearanceRatio * candN;
-                  };
+        const evaluateCandidate = (frac: number, candN: number, dir: number) => {
+            const { ax, ay, anx, any } = evalPointOnEdge(frac);
+            const px = ax + candN * dir * anx;
+            const py = ay + candN * dir * any;
 
-                  const dirs = [pref_N_dir, -pref_N_dir];
-                  for (let dir_idx = 0; dir_idx < 2; dir_idx++) {
-                      const cur_dir = dirs[dir_idx];
+            let minEdgeDist = Infinity;
+            currentEdges.forEach(oe => {
+                if (oe.id === e.id) return;
+                const segs = edgeSegments.get(oe.id);
+                if (!segs) return;
+                for (let s = 0; s < segs.length; s++) {
+                    const seg = segs[s];
+                    const d = distToSegment(px, py, seg.x1, seg.y1, seg.x2, seg.y2).dist;
+                    if (d < minEdgeDist) minEdgeDist = d;
+                }
+            });
 
-                      for (let t_idx = -10; t_idx <= 10; t_idx++) {
-                          const candT = (t_idx / 10) * maxT;
-                          let lowN = 0;
-                          let highN = dist;
-                          let maxValidN = 0;
+            let minNodeDist = Infinity;
+            let minEndpointClearance = Infinity;
+            resNodes.forEach(on => {
+                const nodeRadius = on.radius || globalNodeRadius || 6;
+                const d = Math.hypot(on.x - px, on.y - py) - nodeRadius;
+                if (on.id === e.from || on.id === e.to) {
+                    if (d < minEndpointClearance) minEndpointClearance = d;
+                } else {
+                    const clamped = Math.max(0, d);
+                    if (clamped < minNodeDist) minNodeDist = clamped;
+                }
 
-                          if (checkClearance(candT, dist, cur_dir)) {
-                              maxValidN = dist;
-                          } else {
-                              for (let i = 0; i < 6; i++) {
-                                  const midN = (lowN + highN) / 2;
-                                  if (checkClearance(candT, midN, cur_dir)) {
-                                      lowN = midN;
-                                      maxValidN = midN;
-                                  } else {
-                                      highN = midN;
-                                  }
-                              }
-                          }
+                if (on.labelStyle === 'outside' && on.label && on.labelOffset) {
+                    const vlx = on.x + on.labelOffset.x;
+                    const vly = on.y + on.labelOffset.y;
+                    const vlw = Math.max(16, on.label.length * 7.5 + 4);
+                    const vlh = 15;
+                    const ld = distRectToRect(px, py, lw, lh, vlx, vly, vlw, vlh);
+                    if (ld < minNodeDist) minNodeDist = ld;
+                }
+            });
 
-                          const dir_nx = cur_dir * nx;
-                          const dir_ny = cur_dir * ny;
-                          let tie_breaker = 0;
-                          if (dir_ny < -0.1) tie_breaker += 4;
-                          else if (dir_ny > 0.1) tie_breaker += 3;
-                          if (dir_nx > 0.1) tie_breaker += 2;
-                          else if (dir_nx < -0.1) tie_breaker += 1;
+            let minEdgeLabelGap = Infinity;
+            placedLabelsByEdge.forEach(pl => {
+                if (pl.edgeId === e.id) return;
+                const gap = distRectToRect(px, py, lw, lh, pl.x, pl.y, pl.w, pl.h);
+                if (gap < minEdgeLabelGap) minEdgeLabelGap = gap;
+            });
 
-                          const side_penalty = dir_idx === 0 ? 0 : 50;
-                          const score = maxValidN * 1000 - Math.abs(candT) * 10 - side_penalty + tie_breaker;
+            const minObstacleDist = Math.min(minEdgeDist, minNodeDist);
+            const clearOfObstacles =
+                minObstacleDist >= Math.max(edgeLabelClearanceRatio * candN, labelHalfSize + 1.5);
+            const clearOfEndpoints = e.isLoop || minEndpointClearance >= labelHalfSize + 2;
+            const clearOfOtherLabels = minEdgeLabelGap >= 5;
 
-                          if (score > best_score) {
-                              best_score = score;
-                              best_t = candT;
-                              best_n = maxValidN;
-                              best_dir = cur_dir;
-                          }
-                      }
-                  }
+            return {
+                px,
+                py,
+                minEdgeDist,
+                minNodeDist,
+                minEndpointClearance,
+                minEdgeLabelGap,
+                valid: clearOfObstacles && clearOfEndpoints && clearOfOtherLabels
+            };
+        };
 
-                  return {
-                      ...e,
-                      labelOffset: {
-                          x: Math.round(best_t * tx + best_n * best_dir * nx - (e.isLoop ? nx * dist : pref_N_dir * nx * dist)),
-                          y: Math.round(best_t * ty + best_n * best_dir * ny - (e.isLoop ? ny * dist : pref_N_dir * ny * dist))
-                      }
-                  };
-              });
+        const maxFrac = e.isLoop ? 0.18 : 0.34;
+        const tSteps = 12;
+        let bestPx = midX + defOffX;
+        let bestPy = midY + defOffY;
+        let bestScore = -Infinity;
+
+        const dirs = [pref_N_dir, -pref_N_dir];
+        for (let dir_idx = 0; dir_idx < 2; dir_idx++) {
+            const cur_dir = dirs[dir_idx];
+
+            for (let t_idx = -tSteps; t_idx <= tSteps; t_idx++) {
+                const frac = (t_idx / tSteps) * maxFrac;
+                const candT = frac * len;
+
+                let chosenN = 0;
+                let chosenEval = evaluateCandidate(frac, dist, cur_dir);
+
+                if (chosenEval.valid) {
+                    chosenN = dist;
+                } else {
+                    let lowN = 0;
+                    let highN = dist;
+                    let bestValidN = -1;
+                    let bestValidEval: ReturnType<typeof evaluateCandidate> | null = null;
+                    for (let i = 0; i < 6; i++) {
+                        const midN = (lowN + highN) / 2;
+                        const ev = evaluateCandidate(frac, midN, cur_dir);
+                        if (ev.valid) {
+                            lowN = midN;
+                            bestValidN = midN;
+                            bestValidEval = ev;
+                        } else {
+                            highN = midN;
+                        }
+                    }
+                    if (bestValidN >= 0 && bestValidEval) {
+                        chosenN = bestValidN;
+                        chosenEval = bestValidEval;
+                    } else {
+                        // Fallback evaluation at target proximity so we still prefer non-overlapping spots
+                        chosenN = dist;
+                    }
+                }
+
+                const dir_nx = cur_dir * nx;
+                const dir_ny = cur_dir * ny;
+                let tie_breaker = 0;
+                if (dir_ny < -0.1) tie_breaker += 4;
+                else if (dir_ny > 0.1) tie_breaker += 3;
+                if (dir_nx > 0.1) tie_breaker += 2;
+                else if (dir_nx < -0.1) tie_breaker += 1;
+
+                const side_penalty = dir_idx === 0 ? 0 : 45;
+                let overlapPenalty = 0;
+                if (chosenEval.minEdgeLabelGap < 5) {
+                    overlapPenalty += 120000 + (5 - chosenEval.minEdgeLabelGap) * 4000;
+                }
+                if (!e.isLoop && chosenEval.minEndpointClearance < labelHalfSize + 2) {
+                    overlapPenalty += 60000 + (labelHalfSize + 2 - chosenEval.minEndpointClearance) * 2000;
+                }
+                const minObs = Math.min(chosenEval.minEdgeDist, chosenEval.minNodeDist);
+                const reqObs = Math.max(edgeLabelClearanceRatio * chosenN, labelHalfSize + 1.5);
+                if (minObs < reqObs) {
+                    overlapPenalty += 30000 + (reqObs - minObs) * 1500;
+                }
+
+                const score =
+                    chosenN * 1000 -
+                    Math.abs(candT) * 9 -
+                    side_penalty +
+                    tie_breaker -
+                    overlapPenalty;
+
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestPx = chosenEval.px;
+                    bestPy = chosenEval.py;
+                }
+            }
+        }
+
+        placedLabelsByEdge.set(e.id, { edgeId: e.id, x: bestPx, y: bestPy, w: lw, h: lh });
+        edgeOffsets.set(e.id, {
+            x: Math.round((bestPx - midX - defOffX) * 10) / 10,
+            y: Math.round((bestPy - midY - defOffY) * 10) / 10
+        });
+    };
+
+    // Pass 1: Place outer / less-congested edges first, then interior / crossing edges
+    const labeledEdges = currentEdges.filter(e => Boolean(e.label));
+    const congestionScore = (e: NetworkEdge) => {
+        const fn = nodeById.get(e.from);
+        const tn = nodeById.get(e.to);
+        if (!fn || !tn) return 0;
+        const mx = e.isLoop ? e.cp1?.x ?? fn.x : e.isCurve && e.cp1 ? 0.25 * fn.x + 0.5 * e.cp1.x + 0.25 * tn.x : (fn.x + tn.x) / 2;
+        const my = e.isLoop ? e.cp1?.y ?? fn.y - 60 : e.isCurve && e.cp1 ? 0.25 * fn.y + 0.5 * e.cp1.y + 0.25 * tn.y : (fn.y + tn.y) / 2;
+        let minD = Infinity;
+        currentEdges.forEach(oe => {
+            if (oe.id === e.id) return;
+            const segs = edgeSegments.get(oe.id);
+            if (!segs) return;
+            for (let s = 0; s < segs.length; s++) {
+                const d = distToSegment(mx, my, segs[s].x1, segs[s].y1, segs[s].x2, segs[s].y2).dist;
+                if (d < minD) minD = d;
+            }
+        });
+        return minD;
+    };
+
+    const orderedEdges = [...labeledEdges].sort((a, b) => congestionScore(b) - congestionScore(a));
+    orderedEdges.forEach(placeSingleEdgeLabel);
+
+    // Pass 2: Refine any label that ended up close to another label now that all labels are placed
+    orderedEdges.forEach(e => {
+        const cur = placedLabelsByEdge.get(e.id);
+        if (!cur) return;
+        let nearest = Infinity;
+        placedLabelsByEdge.forEach(other => {
+            if (other.edgeId === e.id) return;
+            const g = distRectToRect(cur.x, cur.y, cur.w, cur.h, other.x, other.y, other.w, other.h);
+            if (g < nearest) nearest = g;
+        });
+        if (nearest < 8) {
+            placeSingleEdgeLabel(e);
+        }
+    });
+
+    const resEdges = currentEdges.map(e => {
+        const offset = edgeOffsets.get(e.id);
+        return offset ? { ...e, labelOffset: offset } : e;
+    });
 
     return { nodes: resNodes, edges: resEdges };
 };
@@ -1140,19 +1356,18 @@ export const buildGraphFromMatrix = (params: {
         }
     }
 
-    if (globalVertexStyle === 'outside') {
-        const opt = optimizeLabelPlacements(
-            currentNodes,
-            newEdges,
-            globalEdgeLabelProximity,
-            globalVertexLabelProximity,
-            edgeLabelClearanceRatio,
-            globalVertexStyle,
-            globalNodeRadius
-        );
-        currentNodes = opt.nodes;
-        newEdges = opt.edges;
-    }
+    const opt = optimizeLabelPlacements(
+        currentNodes,
+        newEdges,
+        globalEdgeLabelProximity,
+        globalVertexLabelProximity,
+        edgeLabelClearanceRatio,
+        globalVertexStyle,
+        globalNodeRadius,
+        globalVertexStyle === 'outside' ? 'all' : 'edge'
+    );
+    currentNodes = opt.nodes;
+    newEdges = opt.edges;
 
     return { nodes: currentNodes, edges: newEdges };
 };

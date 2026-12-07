@@ -104,8 +104,8 @@ const NetworkGrapher: React.FC = () => {
     const [globalVertexLabelProximity, setGlobalVertexLabelProximity] = useState(15);
     const [edgeLabelClearanceRatio, setEdgeLabelClearanceRatio] = useState(1.5);
     const [debugEdgeLabels, setDebugEdgeLabels] = useState(false);
-    const [livePhysicsUpdate, setLivePhysicsUpdate] = useState(false);
-    const [updateOnDrop, setUpdateOnDrop] = useState(false);
+    const [livePhysicsUpdate, setLivePhysicsUpdate] = useState(true);
+    const [updateOnDrop, setUpdateOnDrop] = useState(true);
 
     const [dragInfo, setDragInfo] = useState<{
         startX: number;
@@ -1412,7 +1412,14 @@ const NetworkGrapher: React.FC = () => {
         nodes,
         edges,
         cuts,
-        cropMode
+        cropMode,
+        livePhysicsUpdate,
+        updateOnDrop,
+        globalEdgeLabelProximity,
+        globalVertexLabelProximity,
+        edgeLabelClearanceRatio,
+        globalVertexStyle,
+        globalNodeRadius
     ]);
 
     useEffect(() => {
