@@ -1,9 +1,9 @@
 
 import React from 'react';
 import * as math from 'mathjs';
-import { FunctionDef, FeaturePoint, VerticalLineDef, PointDef } from '../../types';
+import { FunctionDef, FeaturePoint, VerticalLineDef, PointDef, ArrowDef } from '../../types';
 import { preprocessMathExpression } from '../../utils/mathAnalysis';
-import { Plus, Trash2, Eye, EyeOff, ChevronDown, ChevronRight, Crosshair, Lock, AlertCircle, RotateCcw, Tag } from 'lucide-react';
+import { Plus, Trash2, Eye, EyeOff, ChevronDown, ChevronRight, Crosshair, Lock, AlertCircle, RotateCcw, Tag, MoveUpRight, ArrowLeftRight } from 'lucide-react';
 import { FeatureSet } from './FeatureSet';
 
 interface FunctionListProps {
@@ -11,6 +11,7 @@ interface FunctionListProps {
   features: FeaturePoint[];
   verticalLines: VerticalLineDef[];
   points: PointDef[];
+  arrows?: ArrowDef[];
   
   // Exact Values
   showExactValues?: boolean;
@@ -25,13 +26,18 @@ interface FunctionListProps {
   onUpdateDomain: (id: string, index: 0 | 1, val: string) => void;
   onToggleDomainInclusive?: (id: string, index: 0 | 1) => void;
   
-  // V-Line & Point Props
+  // V-Line, Point & Arrow Props
   onAddVLine: () => void;
   onUpdateVLine: (id: string, updates: Partial<VerticalLineDef>) => void;
   onRemoveVLine: (id: string) => void;
   onAddPoint: () => void;
+  onAddLabel?: () => void;
   onUpdatePoint: (id: string, updates: Partial<PointDef>) => void;
   onRemovePoint: (id: string) => void;
+  onAddArrowFromPoint?: (pointId: string) => void;
+  onAddArrow?: () => void;
+  onUpdateArrow?: (id: string, updates: Partial<ArrowDef>) => void;
+  onRemoveArrow?: (id: string) => void;
 
   // Intersection Selection
   intersectionSelection: string[];
@@ -54,13 +60,14 @@ const isExpressionValid = (expr: string): boolean => {
 };
 
 export const FunctionList: React.FC<FunctionListProps> = ({
-  functions, features, verticalLines, points,
+  functions, features, verticalLines, points, arrows = [],
   showExactValues, onToggleExactValues,
   onUpdateFunction, onRemoveFunction, onAddFunction,
   onUpdateFeatures,
   onUpdateDomain, onToggleDomainInclusive,
   onAddVLine, onUpdateVLine, onRemoveVLine,
-  onAddPoint, onUpdatePoint, onRemovePoint,
+  onAddPoint, onAddLabel, onUpdatePoint, onRemovePoint, onAddArrowFromPoint,
+  onAddArrow, onUpdateArrow, onRemoveArrow,
   intersectionSelection, onToggleIntersectionSelection,
   highlightedId
 }) => {
@@ -495,14 +502,26 @@ export const FunctionList: React.FC<FunctionListProps> = ({
       <div className="border-b border-gray-200">
         <div className={`px-3.5 py-2 bg-gray-50 flex justify-between items-center ${points.length > 0 ? 'border-b border-gray-100' : ''}`}>
             <h2 className="text-xs font-bold text-gray-600 uppercase tracking-wider">
-                Custom Points (x, y){points.length > 0 ? ` (${points.length})` : ''}
+                Points &amp; Labels{points.length > 0 ? ` (${points.length})` : ''}
             </h2>
-            <button
-                onClick={onAddPoint}
-                className="flex items-center gap-1 px-2 py-1 hover:bg-gray-200 text-blue-600 rounded text-xs font-medium transition-colors"
-            >
-                <Plus size={13} /> Add
-            </button>
+            <div className="flex items-center gap-1">
+                {onAddLabel && (
+                    <button
+                        onClick={onAddLabel}
+                        className="flex items-center gap-1 px-2 py-1 hover:bg-gray-200 text-gray-600 hover:text-blue-600 rounded text-xs font-medium transition-colors"
+                        title="Add a text/math label without a dot"
+                    >
+                        <Tag size={12} /> Label
+                    </button>
+                )}
+                <button
+                    onClick={onAddPoint}
+                    className="flex items-center gap-1 px-2 py-1 hover:bg-gray-200 text-blue-600 rounded text-xs font-medium transition-colors"
+                    title="Add a custom coordinate point"
+                >
+                    <Plus size={13} /> Point
+                </button>
+            </div>
         </div>
         {points.length > 0 && (
             <div className="p-2.5 space-y-2">
@@ -525,10 +544,19 @@ export const FunctionList: React.FC<FunctionListProps> = ({
                                 onChange={(e) => onUpdatePoint(pt.id, { y: e.target.value })}
                                 className="w-16 border border-gray-300 rounded px-1.5 py-1 text-xs font-mono"
                             />
+                            {onAddArrowFromPoint && (
+                                <button
+                                    onClick={() => onAddArrowFromPoint(pt.id)}
+                                    className="ml-auto p-1 rounded text-gray-400 hover:text-blue-600 transition-colors"
+                                    title={pt.style === 'none' ? 'Add arrow starting from this label' : 'Add arrow from label to this point'}
+                                >
+                                    <MoveUpRight size={14} />
+                                </button>
+                            )}
                             <button
                                 onClick={() => onUpdatePoint(pt.id, { visible: !pt.visible })}
-                                className={`ml-auto p-1 rounded ${pt.visible ? 'text-gray-600 hover:text-gray-900' : 'text-gray-300 hover:text-gray-500'}`}
-                                title={pt.visible ? "Hide point" : "Show point"}
+                                className={`${onAddArrowFromPoint ? '' : 'ml-auto'} p-1 rounded ${pt.visible ? 'text-gray-600 hover:text-gray-900' : 'text-gray-300 hover:text-gray-500'}`}
+                                title={pt.visible ? "Hide item" : "Show item"}
                             >
                                 {pt.visible ? <Eye size={15} /> : <EyeOff size={15} />}
                             </button>
@@ -538,7 +566,7 @@ export const FunctionList: React.FC<FunctionListProps> = ({
                         </div>
                         <div className="mb-2 flex items-center gap-1">
                             <input 
-                                type="text" placeholder="Label (e.g. A(2, 3) or P)"
+                                type="text" placeholder="Label (e.g. A(2, 3) or $y = x^2$)"
                                 value={pt.label}
                                 onChange={(e) => onUpdatePoint(pt.id, { label: e.target.value })}
                                 className="flex-1 min-w-0 border border-gray-300 rounded px-2 py-1 text-xs"
@@ -572,29 +600,185 @@ export const FunctionList: React.FC<FunctionListProps> = ({
                                 />
                                 <select 
                                     value={pt.style} 
-                                    onChange={(e) => onUpdatePoint(pt.id, { style: e.target.value as any })}
+                                    onChange={(e) => onUpdatePoint(pt.id, { style: e.target.value as PointDef['style'] })}
                                     className="text-xs border border-gray-300 rounded px-1.5 py-0.5 bg-white"
                                 >
                                     <option value="filled">Filled (●)</option>
                                     <option value="hollow">Hollow (○)</option>
+                                    <option value="none">No Dot (Label only)</option>
                                 </select>
                             </div>
-                            <div className="flex items-center gap-1">
-                                <span className="text-[11px] text-gray-500">Radius</span>
-                                <input
-                                    type="number"
-                                    min="1.5" max="10" step="0.5"
-                                    value={pt.size}
-                                    onChange={(e) => onUpdatePoint(pt.id, { size: parseFloat(e.target.value) || 4 })}
-                                    className="w-12 border border-gray-300 rounded px-1 py-0.5 text-xs text-center tabular-nums"
-                                />
-                            </div>
+                            {pt.style !== 'none' && (
+                                <div className="flex items-center gap-1">
+                                    <span className="text-[11px] text-gray-500">Radius</span>
+                                    <input
+                                        type="number"
+                                        min="1.5" max="10" step="0.5"
+                                        value={pt.size}
+                                        onChange={(e) => onUpdatePoint(pt.id, { size: parseFloat(e.target.value) || 4 })}
+                                        className="w-12 border border-gray-300 rounded px-1 py-0.5 text-xs text-center tabular-nums"
+                                    />
+                                </div>
+                            )}
                         </div>
                     </div>
                 ))}
             </div>
         )}
       </div>
+
+      {/* Arrows Section */}
+      {onAddArrow && onUpdateArrow && onRemoveArrow && (
+        <div className="border-b border-gray-200">
+          <div className={`px-3.5 py-2 bg-gray-50 flex justify-between items-center ${arrows.length > 0 ? 'border-b border-gray-100' : ''}`}>
+              <h2 className="text-xs font-bold text-gray-600 uppercase tracking-wider" title="Draggable pointer arrows between labels, points, or curves">
+                  Arrows{arrows.length > 0 ? ` (${arrows.length})` : ''}
+              </h2>
+              <button
+                  onClick={onAddArrow}
+                  className="flex items-center gap-1 px-2 py-1 hover:bg-gray-200 text-blue-600 rounded text-xs font-medium transition-colors"
+                  title="Add a draggable arrow"
+              >
+                  <Plus size={13} /> Add
+              </button>
+          </div>
+          {arrows.length > 0 && (
+              <div className="p-2.5 space-y-2">
+                  {arrows.map(arrow => (
+                      <div
+                          key={arrow.id}
+                          id={`sidebar-arrow-${arrow.id}`}
+                          className={`bg-white border rounded-md p-2.5 shadow-2xs transition-all space-y-2 ${highlightedId === `arrow-${arrow.id}` ? 'border-amber-500 ring-2 ring-amber-200' : 'border-gray-200'}`}
+                      >
+                          <div className="flex items-center gap-1.5">
+                              <span className="text-[11px] font-medium text-gray-500 w-9 shrink-0">From</span>
+                              <input
+                                  type="text"
+                                  value={arrow.startX}
+                                  onChange={(e) => onUpdateArrow(arrow.id, { startX: e.target.value })}
+                                  className="w-14 border border-gray-300 rounded px-1.5 py-0.5 text-xs font-mono"
+                                  title="Start X"
+                              />
+                              <span className="text-gray-400 text-xs">,</span>
+                              <input
+                                  type="text"
+                                  value={arrow.startY}
+                                  onChange={(e) => onUpdateArrow(arrow.id, { startY: e.target.value })}
+                                  className="w-14 border border-gray-300 rounded px-1.5 py-0.5 text-xs font-mono"
+                                  title="Start Y"
+                              />
+                              <button
+                                  onClick={() => onUpdateArrow(arrow.id, {
+                                      startX: arrow.endX,
+                                      startY: arrow.endY,
+                                      endX: arrow.startX,
+                                      endY: arrow.startY,
+                                      curve: -(arrow.curve || 0)
+                                  })}
+                                  className="ml-auto p-1 rounded text-gray-400 hover:text-blue-600 transition-colors"
+                                  title="Flip arrow direction"
+                              >
+                                  <ArrowLeftRight size={13} />
+                              </button>
+                              <button
+                                  onClick={() => onUpdateArrow(arrow.id, { visible: !arrow.visible })}
+                                  className={`p-1 rounded ${arrow.visible ? 'text-gray-600 hover:text-gray-900' : 'text-gray-300 hover:text-gray-500'}`}
+                                  title={arrow.visible ? "Hide arrow" : "Show arrow"}
+                              >
+                                  {arrow.visible ? <Eye size={14} /> : <EyeOff size={14} />}
+                              </button>
+                              <button onClick={() => onRemoveArrow(arrow.id)} className="text-gray-400 hover:text-red-500 p-1" title="Delete arrow">
+                                  <Trash2 size={14} />
+                              </button>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                              <span className="text-[11px] font-medium text-gray-500 w-9 shrink-0">To</span>
+                              <input
+                                  type="text"
+                                  value={arrow.endX}
+                                  onChange={(e) => onUpdateArrow(arrow.id, { endX: e.target.value })}
+                                  className="w-14 border border-gray-300 rounded px-1.5 py-0.5 text-xs font-mono"
+                                  title="End X (Tip)"
+                              />
+                              <span className="text-gray-400 text-xs">,</span>
+                              <input
+                                  type="text"
+                                  value={arrow.endY}
+                                  onChange={(e) => onUpdateArrow(arrow.id, { endY: e.target.value })}
+                                  className="w-14 border border-gray-300 rounded px-1.5 py-0.5 text-xs font-mono"
+                                  title="End Y (Tip)"
+                              />
+                              <span className="ml-auto text-[10px] text-gray-400">Drag ends or shaft</span>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                              <input
+                                  type="color"
+                                  value={arrow.color}
+                                  onChange={(e) => onUpdateArrow(arrow.id, { color: e.target.value })}
+                                  className="w-6 h-6 p-0 border border-gray-200 rounded cursor-pointer shrink-0"
+                              />
+                              <select
+                                  value={arrow.headStyle}
+                                  onChange={(e) => onUpdateArrow(arrow.id, { headStyle: e.target.value as ArrowDef['headStyle'] })}
+                                  className="text-xs border border-gray-300 rounded px-1.5 py-0.5 bg-white flex-1 min-w-0"
+                                  title="Arrowhead style"
+                              >
+                                  <option value="end">Arrow (→)</option>
+                                  <option value="both">Double (↔)</option>
+                                  <option value="none">Line (—)</option>
+                              </select>
+                              <select
+                                  value={arrow.lineType}
+                                  onChange={(e) => onUpdateArrow(arrow.id, { lineType: e.target.value as ArrowDef['lineType'] })}
+                                  className="text-xs border border-gray-300 rounded px-1.5 py-0.5 bg-white"
+                                  title="Line style"
+                              >
+                                  <option value="solid">Solid</option>
+                                  <option value="dashed">Dashed</option>
+                                  <option value="dotted">Dotted</option>
+                              </select>
+                              <input
+                                  type="number"
+                                  min="0.5" max="6" step="0.5"
+                                  value={arrow.strokeWidth}
+                                  onChange={(e) => onUpdateArrow(arrow.id, { strokeWidth: parseFloat(e.target.value) || 1.5 })}
+                                  className="w-11 border border-gray-300 rounded px-1 py-0.5 text-xs text-center tabular-nums"
+                                  title="Stroke width"
+                              />
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                              <span className="text-[11px] text-gray-500 w-9 shrink-0">Curve</span>
+                              <input
+                                  type="range"
+                                  min="-60"
+                                  max="60"
+                                  step="2"
+                                  value={arrow.curve ?? 0}
+                                  onChange={(e) => onUpdateArrow(arrow.id, { curve: Number(e.target.value) })}
+                                  className="flex-1 h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
+                              />
+                              <span className="text-[10px] font-mono text-gray-500 w-7 text-right tabular-nums">
+                                  {arrow.curve ?? 0}
+                              </span>
+                              {(arrow.curve ?? 0) !== 0 && (
+                                  <button
+                                      onClick={() => onUpdateArrow(arrow.id, { curve: 0 })}
+                                      className="p-0.5 text-gray-400 hover:text-blue-600"
+                                      title="Straighten arrow"
+                                  >
+                                      <RotateCcw size={12} />
+                                  </button>
+                              )}
+                          </div>
+                      </div>
+                  ))}
+              </div>
+          )}
+        </div>
+      )}
 
       {/* Parameters Section */}
       <div className="border-b border-gray-200">

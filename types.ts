@@ -254,10 +254,25 @@ export interface PointDef {
   y: number | string;
   color: string;
   size: number;
-  style: 'filled' | 'hollow';
+  style: 'filled' | 'hollow' | 'none';
   label: string;
   showLabel?: boolean;
   customLabelOffset?: { x: number; y: number };
+  visible: boolean;
+}
+
+export interface ArrowDef {
+  id: string;
+  startX: number | string;
+  startY: number | string;
+  endX: number | string;
+  endY: number | string;
+  color: string;
+  strokeWidth: number;
+  lineType: 'solid' | 'dashed' | 'dotted';
+  headStyle: 'end' | 'both' | 'none';
+  headSize?: number;
+  curve?: number;
   visible: boolean;
 }
 

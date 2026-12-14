@@ -1,9 +1,9 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import * as math from 'mathjs';
 import { BaseGraphEngine } from '../utils/graphBase';
-import { renderFunctionPlots, renderVerticalLines, renderFeatures, renderPoints, renderIntegrals, renderTangents } from '../utils/graphRenderers';
+import { renderFunctionPlots, renderVerticalLines, renderFeatures, renderPoints, renderArrows, renderIntegrals, renderTangents } from '../utils/graphRenderers';
 import { calculateTangentEquation, findSnapPoint, getDefaultOffset, preprocessMathExpression } from '../utils/mathAnalysis';
-import { Settings, List, Sliders, Palette, PenTool, EyeOff, Trash2, Edit3, Tag, MoveUpRight, Plus, RefreshCcw, Circle } from 'lucide-react';
+import { Settings, List, Sliders, Palette, PenTool, EyeOff, Trash2, Edit3, Tag, MoveUpRight, Plus, RefreshCcw, Circle, ArrowLeftRight } from 'lucide-react';
 
 // Shared Components & Hooks
 import { GraphToolbar } from '../components/GraphToolbar';
@@ -23,7 +23,7 @@ interface ContextMenuState {
     y: number;
     mathX: number;
     mathY: number;
-    targetType: 'function' | 'feature' | 'tangent' | 'integral' | 'vline' | 'point' | 'axis' | 'axis-label' | 'grid' | 'canvas';
+    targetType: 'function' | 'feature' | 'tangent' | 'integral' | 'vline' | 'point' | 'arrow' | 'axis' | 'axis-label' | 'grid' | 'canvas';
     targetId?: string;
 }
 
@@ -33,6 +33,7 @@ const FunctionGrapher: React.FC = () => {
       config, setConfig,
       functions, setFunctions,
       points, setPoints,
+      arrows,
       verticalLines,
       integrals,
       tangents, setTangents,
@@ -53,6 +54,7 @@ const FunctionGrapher: React.FC = () => {
       addIntegral, updateIntegral, removeIntegral,
       addVerticalLine, updateVerticalLine, removeVerticalLine,
       addPoint, updatePoint, removePoint,
+      addArrow, updateArrow, removeArrow,
       updateFeatures,
       handleSettingChange,
       togglePiX, togglePiY,
@@ -200,6 +202,11 @@ const FunctionGrapher: React.FC = () => {
       if (cropMode) return;
       const pt = points.find(p => p.id === id);
       if (!pt) return;
+      // Standalone labels (no dot) move their (x, y) anchor directly so sidebar coords stay in sync
+      if (pt.style === 'none') {
+          handlePointDragStart(id, e);
+          return;
+      }
       const initOffset = pt.customLabelOffset || { x: 0, y: 0 };
 
       onMouseDown(e, { x: initOffset.x, y: initOffset.y }, (dx, dy, init) => {
@@ -264,6 +271,160 @@ const FunctionGrapher: React.FC = () => {
 
           updateVerticalLine(id, { x: String(Number(nextX.toFixed(2))) });
       }, undefined, 'vline-drag');
+  };
+
+  // 9. Annotation Arrow Drag Handler (drag tail, tip, or entire shaft; Shift snaps to grid step)
+  const handleArrowAnnotationDragStart = (id: string, part: 'start' | 'end' | 'body', e: React.MouseEvent) => {
+      if (cropMode) return;
+      const arrow = arrows.find(a => a.id === id);
+      if (!arrow) return;
+      const initCoords = {
+          startX: evaluateMathValue(arrow.startX),
+          startY: evaluateMathValue(arrow.startY),
+          endX: evaluateMathValue(arrow.endX),
+          endY: evaluateMathValue(arrow.endY)
+      };
+
+      onMouseDown(e, initCoords, (dx, dy, init, ev) => {
+          if (!engine.scaleX || !engine.scaleY) return;
+          const mathDx = dx / engine.scaleX;
+          const mathDy = -dy / engine.scaleY;
+          const stepX = (config.piXAxis ? Math.PI / 2 : config.majorStep[0]) / Math.max(1, config.subdivisions[0] || 2);
+          const stepY = (config.piYAxis ? Math.PI / 2 : config.majorStep[1]) / Math.max(1, config.subdivisions[1] || 2);
+          const snapVal = (v: number, step: number) => (step > 0 ? Math.round(v / step) * step : v);
+          const fmt = (n: number) => String(Number(n.toFixed(2)));
+
+          if (part === 'start') {
+              let nx = init.startX + mathDx;
+              let ny = init.startY + mathDy;
+              if (!isFinite(nx) || !isFinite(ny)) return;
+              if (ev.shiftKey) {
+                  nx = snapVal(nx, stepX);
+                  ny = snapVal(ny, stepY);
+              }
+              updateArrow(id, { startX: fmt(nx), startY: fmt(ny) });
+          } else if (part === 'end') {
+              let nx = init.endX + mathDx;
+              let ny = init.endY + mathDy;
+              if (!isFinite(nx) || !isFinite(ny)) return;
+              if (ev.shiftKey) {
+                  nx = snapVal(nx, stepX);
+                  ny = snapVal(ny, stepY);
+              }
+              updateArrow(id, { endX: fmt(nx), endY: fmt(ny) });
+          } else {
+              let nextStartX = init.startX + mathDx;
+              let nextStartY = init.startY + mathDy;
+              if (!isFinite(nextStartX) || !isFinite(nextStartY)) return;
+              if (ev.shiftKey) {
+                  nextStartX = snapVal(nextStartX, stepX);
+                  nextStartY = snapVal(nextStartY, stepY);
+              }
+              const appliedDx = nextStartX - init.startX;
+              const appliedDy = nextStartY - init.startY;
+              updateArrow(id, {
+                  startX: fmt(nextStartX),
+                  startY: fmt(nextStartY),
+                  endX: fmt(init.endX + appliedDx),
+                  endY: fmt(init.endY + appliedDy)
+              });
+          }
+      }, undefined, 'arrow-drag');
+  };
+
+  // Helpers for quickly creating arrows from labels/points/canvas
+  const createArrowFromLabelToPoint = (
+      targetX: number,
+      targetY: number,
+      labelOffset: { x: number; y: number },
+      baseLabelOffsetY: number,
+      dotRadiusPx: number,
+      color: string
+  ) => {
+      const [px, py] = engine.mathToScreen(targetX, targetY);
+      const lx = px + labelOffset.x;
+      const ly = py + baseLabelOffsetY + labelOffset.y;
+      const dx = px - lx;
+      const dy = py - ly;
+      const dist = Math.hypot(dx, dy);
+
+      let sx: number;
+      let sy: number;
+      let ex: number;
+      let ey: number;
+
+      if (dist < 28) {
+          // Label sits right on top of the point: place a clearly visible default arrow pointing to the dot
+          const dirX = px + 54 > engine.widthPixels - 20 ? -54 : 54;
+          const dirY = py - 44 < 20 ? 44 : -44;
+          sx = px + dirX;
+          sy = py + dirY;
+          const fDist = Math.hypot(px - sx, py - sy);
+          const ux = (px - sx) / fDist;
+          const uy = (py - sy) / fDist;
+          ex = px - ux * (dotRadiusPx + 5);
+          ey = py - uy * (dotRadiusPx + 5);
+      } else {
+          const ux = dx / dist;
+          const uy = dy / dist;
+          const startTrim = Math.min(14, dist * 0.25);
+          const endTrim = Math.min(dotRadiusPx + 5, dist * 0.45);
+          sx = lx + ux * startTrim;
+          sy = ly + uy * startTrim;
+          ex = px - ux * endTrim;
+          ey = py - uy * endTrim;
+      }
+
+      const [startX, startY] = engine.screenToMath(sx, sy);
+      const [endX, endY] = engine.screenToMath(ex, ey);
+      const fmt = (n: number) => String(Number(n.toFixed(2)));
+      const newId = addArrow({
+          startX: fmt(startX),
+          startY: fmt(startY),
+          endX: fmt(endX),
+          endY: fmt(endY),
+          color
+      });
+      focusSidebarItem('data', `arrow-${newId}`);
+  };
+
+  const createArrowFromStandaloneLabel = (pt: typeof points[number]) => {
+      const mx = evaluateMathValue(pt.x);
+      const my = evaluateMathValue(pt.y);
+      const [px, py] = engine.mathToScreen(mx, my);
+      const lx = px + (pt.customLabelOffset?.x || 0);
+      const ly = py + (pt.customLabelOffset?.y || 0);
+      const dirX = lx - 64 < 20 ? 64 : -64;
+      const dirY = ly + 52 > engine.heightPixels - 20 ? -52 : 52;
+      const fDist = Math.hypot(dirX, dirY);
+      const ux = dirX / fDist;
+      const uy = dirY / fDist;
+      const [startX, startY] = engine.screenToMath(lx + ux * 14, ly + uy * 14);
+      const [endX, endY] = engine.screenToMath(lx + dirX, ly + dirY);
+      const fmt = (n: number) => String(Number(n.toFixed(2)));
+      const newId = addArrow({
+          startX: fmt(startX),
+          startY: fmt(startY),
+          endX: fmt(endX),
+          endY: fmt(endY),
+          color: pt.color
+      });
+      focusSidebarItem('data', `arrow-${newId}`);
+  };
+
+  const createArrowAtCanvasPoint = (mathX: number, mathY: number) => {
+      const [px, py] = engine.mathToScreen(mathX, mathY);
+      const dirX = px + 56 > engine.widthPixels - 20 ? -56 : 56;
+      const dirY = py - 44 < 20 ? 44 : -44;
+      const [startX, startY] = engine.screenToMath(px + dirX, py + dirY);
+      const fmt = (n: number) => String(Number(n.toFixed(2)));
+      const newId = addArrow({
+          startX: fmt(startX),
+          startY: fmt(startY),
+          endX: fmt(mathX),
+          endY: fmt(mathY)
+      });
+      focusSidebarItem('data', `arrow-${newId}`);
   };
 
   // Convert mouse event on SVG to math coordinates
@@ -388,13 +549,42 @@ const FunctionGrapher: React.FC = () => {
           <div className="flex-1 overflow-y-auto custom-scrollbar">
               {activeTab === 'data' && (
                   <FunctionList 
-                      functions={functions} features={features} verticalLines={verticalLines} points={points}
+                      functions={functions} features={features} verticalLines={verticalLines} points={points} arrows={arrows}
                       showExactValues={showExactValues} onToggleExactValues={setShowExactValues}
                       onUpdateFunction={updateFunction} onRemoveFunction={removeFunction} onAddFunction={addFunction}
                       onUpdateFeatures={updateFeatures}
                       onUpdateDomain={updateFunctionDomain} 
                       onAddVLine={() => addVerticalLine()} onUpdateVLine={updateVerticalLine} onRemoveVLine={removeVerticalLine}
-                      onAddPoint={() => addPoint()} onUpdatePoint={updatePoint} onRemovePoint={removePoint}
+                      onAddPoint={() => addPoint()}
+                      onAddLabel={() => {
+                          const midX = String(Number(((config.xRange[0] + config.xRange[1]) / 2).toFixed(2)));
+                          const midY = String(Number(((config.yRange[0] + config.yRange[1]) / 2).toFixed(2)));
+                          const id = addPoint(midX, midY, { style: 'none', label: 'Label' });
+                          focusSidebarItem('data', `point-${id}`);
+                      }}
+                      onUpdatePoint={updatePoint} onRemovePoint={removePoint}
+                      onAddArrowFromPoint={(ptId) => {
+                          const pt = points.find(p => p.id === ptId);
+                          if (!pt) return;
+                          if (pt.style === 'none') {
+                              createArrowFromStandaloneLabel(pt);
+                          } else {
+                              createArrowFromLabelToPoint(
+                                  evaluateMathValue(pt.x),
+                                  evaluateMathValue(pt.y),
+                                  pt.customLabelOffset || { x: 0, y: 0 },
+                                  -(pt.size + 5),
+                                  pt.size,
+                                  pt.color
+                              );
+                          }
+                      }}
+                      onAddArrow={() => {
+                          const id = addArrow();
+                          focusSidebarItem('data', `arrow-${id}`);
+                      }}
+                      onUpdateArrow={updateArrow}
+                      onRemoveArrow={removeArrow}
                       onToggleDomainInclusive={toggleDomainInclusive}
                       intersectionSelection={intersectionSelection}
                       onToggleIntersectionSelection={toggleIntersectionSelection}
@@ -491,6 +681,9 @@ const FunctionGrapher: React.FC = () => {
                             {renderTangents(engine, tangents, functions, handleTangentDragStart, globalScope)}
                         </>
                     )}
+                  </g>
+                  <g className="arrows-layer">
+                    {!config.studentMode && renderArrows(engine, arrows, globalScope, handleArrowAnnotationDragStart)}
                   </g>
                   <g className="features-layer">
                     {!config.studentMode && renderFeatures(
@@ -620,6 +813,11 @@ const FunctionGrapher: React.FC = () => {
                           });
                       }
                       items.push({
+                          label: 'Add Arrow from Label to Feature',
+                          icon: <MoveUpRight size={13} />,
+                          onClick: () => createArrowFromLabelToPoint(ft.x, ft.y, ft.customLabelOffset, 0, ft.size || 4, ft.color)
+                      });
+                      items.push({
                           label: 'Hide Feature Point',
                           icon: <EyeOff size={13} />,
                           danger: true,
@@ -713,14 +911,17 @@ const FunctionGrapher: React.FC = () => {
               } else if (contextMenu.targetType === 'point' && contextMenu.targetId) {
                   const pt = points.find(p => p.id === contextMenu.targetId);
                   if (pt) {
-                      title = pt.label ? `Custom Point: ${pt.label}` : `Custom Point (${pt.x}, ${pt.y})`;
+                      const isLabelOnly = pt.style === 'none';
+                      title = isLabelOnly
+                          ? `Label: ${pt.label || '(empty)'}`
+                          : (pt.label ? `Custom Point: ${pt.label}` : `Custom Point (${pt.x}, ${pt.y})`);
                       items.push({
-                          label: 'Edit Point in Sidebar',
+                          label: isLabelOnly ? 'Edit Label in Sidebar' : 'Edit Point in Sidebar',
                           icon: <Edit3 size={13} />,
                           accent: true,
                           onClick: () => focusSidebarItem('data', `point-${pt.id}`)
                       });
-                      if (pt.label) {
+                      if (!isLabelOnly && pt.label) {
                           items.push({
                               label: pt.showLabel === false ? 'Show Point Label' : 'Hide Point Label',
                               icon: <Tag size={13} />,
@@ -735,21 +936,105 @@ const FunctionGrapher: React.FC = () => {
                           });
                       }
                       items.push({
-                          label: pt.style === 'filled' ? 'Switch to Hollow Circle' : 'Switch to Filled Dot',
-                          icon: <Circle size={13} />,
-                          onClick: () => updatePoint(pt.id, { style: pt.style === 'filled' ? 'hollow' : 'filled' })
+                          label: isLabelOnly ? 'Add Arrow from Label' : 'Add Arrow from Label to Point',
+                          icon: <MoveUpRight size={13} />,
+                          accent: isLabelOnly,
+                          onClick: () => {
+                              if (isLabelOnly) {
+                                  createArrowFromStandaloneLabel(pt);
+                              } else {
+                                  createArrowFromLabelToPoint(
+                                      evaluateMathValue(pt.x),
+                                      evaluateMathValue(pt.y),
+                                      pt.customLabelOffset || { x: 0, y: 0 },
+                                      -(pt.size + 5),
+                                      pt.size,
+                                      pt.color
+                                  );
+                              }
+                          }
                       });
+                      if (isLabelOnly) {
+                          items.push({
+                              label: 'Show Dot (Filled)',
+                              icon: <Circle size={13} />,
+                              onClick: () => updatePoint(pt.id, { style: 'filled' })
+                          });
+                      } else {
+                          items.push({
+                              label: pt.style === 'filled' ? 'Switch to Hollow Circle' : 'Switch to Filled Dot',
+                              icon: <Circle size={13} />,
+                              onClick: () => updatePoint(pt.id, { style: pt.style === 'filled' ? 'hollow' : 'filled' })
+                          });
+                          items.push({
+                              label: 'Hide Dot (Label Only)',
+                              icon: <Tag size={13} />,
+                              onClick: () => updatePoint(pt.id, { style: 'none', label: pt.label || 'Label', showLabel: true })
+                          });
+                      }
                       items.push({
-                          label: 'Hide Point',
+                          label: isLabelOnly ? 'Hide Label' : 'Hide Point',
                           icon: <EyeOff size={13} />,
                           dividerBefore: true,
                           onClick: () => updatePoint(pt.id, { visible: false })
                       });
                       items.push({
-                          label: 'Delete Point',
+                          label: isLabelOnly ? 'Delete Label' : 'Delete Point',
                           icon: <Trash2 size={13} />,
                           danger: true,
                           onClick: () => removePoint(pt.id)
+                      });
+                  }
+              } else if (contextMenu.targetType === 'arrow' && contextMenu.targetId) {
+                  const arrow = arrows.find(a => a.id === contextMenu.targetId);
+                  if (arrow) {
+                      title = 'Arrow';
+                      items.push({
+                          label: 'Edit Arrow in Sidebar',
+                          icon: <Edit3 size={13} />,
+                          accent: true,
+                          onClick: () => focusSidebarItem('data', `arrow-${arrow.id}`)
+                      });
+                      items.push({
+                          label: 'Flip Direction',
+                          icon: <ArrowLeftRight size={13} />,
+                          onClick: () => updateArrow(arrow.id, {
+                              startX: arrow.endX,
+                              startY: arrow.endY,
+                              endX: arrow.startX,
+                              endY: arrow.startY,
+                              curve: -(arrow.curve || 0)
+                          })
+                      });
+                      const nextHead = arrow.headStyle === 'end' ? 'both' : arrow.headStyle === 'both' ? 'none' : 'end';
+                      const nextHeadLabel = nextHead === 'both'
+                          ? 'Switch to Double-Headed (↔)'
+                          : nextHead === 'none'
+                          ? 'Switch to Line Only (—)'
+                          : 'Switch to Single Arrow (→)';
+                      items.push({
+                          label: nextHeadLabel,
+                          icon: <MoveUpRight size={13} />,
+                          onClick: () => updateArrow(arrow.id, { headStyle: nextHead })
+                      });
+                      if ((arrow.curve || 0) !== 0) {
+                          items.push({
+                              label: 'Straighten Arrow',
+                              icon: <RefreshCcw size={13} />,
+                              onClick: () => updateArrow(arrow.id, { curve: 0 })
+                          });
+                      }
+                      items.push({
+                          label: 'Hide Arrow',
+                          icon: <EyeOff size={13} />,
+                          dividerBefore: true,
+                          onClick: () => updateArrow(arrow.id, { visible: false })
+                      });
+                      items.push({
+                          label: 'Delete Arrow',
+                          icon: <Trash2 size={13} />,
+                          danger: true,
+                          onClick: () => removeArrow(arrow.id)
                       });
                   }
               } else if (contextMenu.targetType === 'axis' || contextMenu.targetType === 'axis-label' || contextMenu.targetType === 'grid') {
@@ -801,6 +1086,19 @@ const FunctionGrapher: React.FC = () => {
                           focusSidebarItem('data', `point-${newId}`);
                       }
                   });
+                  items.push({
+                      label: `Add Label at (${contextMenu.mathX}, ${contextMenu.mathY})`,
+                      icon: <Tag size={13} />,
+                      onClick: () => {
+                          const newId = addPoint(String(contextMenu.mathX), String(contextMenu.mathY), { style: 'none', label: 'Label' });
+                          focusSidebarItem('data', `point-${newId}`);
+                      }
+                  });
+                  items.push({
+                      label: `Add Arrow to (${contextMenu.mathX}, ${contextMenu.mathY})`,
+                      icon: <MoveUpRight size={13} />,
+                      onClick: () => createArrowAtCanvasPoint(contextMenu.mathX, contextMenu.mathY)
+                  });
               } else {
                   title = 'Graph Canvas';
                   items.push({
@@ -811,6 +1109,19 @@ const FunctionGrapher: React.FC = () => {
                           const newId = addPoint(String(contextMenu.mathX), String(contextMenu.mathY));
                           focusSidebarItem('data', `point-${newId}`);
                       }
+                  });
+                  items.push({
+                      label: `Add Label at (${contextMenu.mathX}, ${contextMenu.mathY})`,
+                      icon: <Tag size={13} />,
+                      onClick: () => {
+                          const newId = addPoint(String(contextMenu.mathX), String(contextMenu.mathY), { style: 'none', label: 'Label' });
+                          focusSidebarItem('data', `point-${newId}`);
+                      }
+                  });
+                  items.push({
+                      label: `Add Arrow to (${contextMenu.mathX}, ${contextMenu.mathY})`,
+                      icon: <MoveUpRight size={13} />,
+                      onClick: () => createArrowAtCanvasPoint(contextMenu.mathX, contextMenu.mathY)
                   });
                   items.push({
                       label: `Add Vertical Line at x = ${contextMenu.mathX}`,

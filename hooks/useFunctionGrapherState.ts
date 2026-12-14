@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { GraphConfig, FunctionDef, PointDef, VerticalLineDef, FeaturePoint, IntegralDef, TangentDef } from '../types';
+import { GraphConfig, FunctionDef, PointDef, VerticalLineDef, FeaturePoint, IntegralDef, TangentDef, ArrowDef } from '../types';
 import { CARTESIAN_CONFIG } from '../config/graphDefaults';
 import { analyzeFunction, analyzeGraphIntersection, calculateTangentEquation, findSnapPoint, preprocessMathExpression } from '../utils/mathAnalysis';
 import { formatCoordinate, detectAxisStepFormat, normalizeFractionInput } from '../utils/mathFormatting';
@@ -38,6 +38,7 @@ export const useFunctionGrapherState = () => {
   
   const [functions, setFunctions] = useState<FunctionDef[]>(INITIAL_FUNCS);
   const [points, setPoints] = useState<PointDef[]>([]);
+  const [arrows, setArrows] = useState<ArrowDef[]>([]);
   const [verticalLines, setVerticalLines] = useState<VerticalLineDef[]>([]);
   const [integrals, setIntegrals] = useState<IntegralDef[]>([]);
   const [tangents, setTangents] = useState<TangentDef[]>([]);
@@ -283,6 +284,7 @@ export const useFunctionGrapherState = () => {
       setIntersectionSelection([]);
       setIntegrals([]);
       setTangents([]);
+      setArrows([]);
       setBgImage(null);
 
       switch (key) {
@@ -519,8 +521,9 @@ export const useFunctionGrapherState = () => {
   };
   const updateVerticalLine = (id: string, u: Partial<VerticalLineDef>) => setVerticalLines(l => l.map(x => x.id === id ? { ...x, ...u } : x));
   const removeVerticalLine = (id: string) => setVerticalLines(l => l.filter(x => x.id !== id));
-  const addPoint = (customX?: string, customY?: string) => {
+  const addPoint = (customX?: string, customY?: string, options?: Partial<PointDef>) => {
       const id = Date.now().toString();
+      const isLabelOnly = options?.style === 'none';
       setPoints(prev => [...prev, {
           id,
           x: customX ?? '0',
@@ -528,15 +531,43 @@ export const useFunctionGrapherState = () => {
           color: '#000000',
           size: 4,
           style: 'filled',
-          label: customX && customY ? `(${customX}, ${customY})` : '',
+          label: isLabelOnly ? 'Label' : (customX && customY ? `(${customX}, ${customY})` : ''),
           showLabel: true,
           customLabelOffset: { x: 0, y: 0 },
-          visible: true
+          visible: true,
+          ...options
       }]);
       return id;
   };
   const updatePoint = (id: string, u: Partial<PointDef>) => setPoints(p => p.map(x => x.id === id ? { ...x, ...u } : x));
   const removePoint = (id: string) => setPoints(p => p.filter(x => x.id !== id));
+
+  const addArrow = (custom?: Partial<ArrowDef>) => {
+      const id = Date.now().toString();
+      const midX = (config.xRange[0] + config.xRange[1]) / 2;
+      const midY = (config.yRange[0] + config.yRange[1]) / 2;
+      const spanX = (config.xRange[1] - config.xRange[0]) * 0.16;
+      const spanY = (config.yRange[1] - config.yRange[0]) * 0.16;
+      const fmt = (n: number) => String(Number(n.toFixed(2)));
+      setArrows(prev => [...prev, {
+          id,
+          startX: fmt(midX + spanX),
+          startY: fmt(midY + spanY),
+          endX: fmt(midX),
+          endY: fmt(midY),
+          color: '#000000',
+          strokeWidth: 1.5,
+          lineType: 'solid',
+          headStyle: 'end',
+          headSize: 8,
+          curve: 0,
+          visible: true,
+          ...custom
+      }]);
+      return id;
+  };
+  const updateArrow = (id: string, u: Partial<ArrowDef>) => setArrows(prev => prev.map(a => a.id === id ? { ...a, ...u } : a));
+  const removeArrow = (id: string) => setArrows(prev => prev.filter(a => a.id !== id));
   const handleSettingChange = (field: keyof typeof windowSettings, value: string) => {
       setWindowSettings(prev => ({ ...prev, [field]: value }));
 
@@ -651,6 +682,7 @@ export const useFunctionGrapherState = () => {
       config,
       functions,
       points,
+      arrows,
       verticalLines,
       integrals,
       tangents,
@@ -662,7 +694,7 @@ export const useFunctionGrapherState = () => {
       windowSettings,
       bgImage
   }), [
-      config, functions, points, verticalLines, integrals, tangents,
+      config, functions, points, arrows, verticalLines, integrals, tangents,
       features, intersectionSelection, dimCm, isFixedSize, showExactValues,
       windowSettings, bgImage
   ]);
@@ -684,6 +716,7 @@ export const useFunctionGrapherState = () => {
           if (restored.config) setConfig({ ...CARTESIAN_CONFIG, axisLabels: ["$x$", "$y$"], offsetXAxisNumY: 3, ...restored.config });
           if (restored.functions) setFunctions(restored.functions);
           if (restored.points) setPoints(restored.points);
+          if (restored.arrows) setArrows(restored.arrows);
           if (restored.verticalLines) setVerticalLines(restored.verticalLines);
           if (restored.integrals) setIntegrals(restored.integrals);
           if (restored.tangents) setTangents(restored.tangents);
@@ -709,6 +742,7 @@ export const useFunctionGrapherState = () => {
       });
       setFunctions(INITIAL_FUNCS);
       setPoints([]);
+      setArrows([]);
       setVerticalLines([]);
       setIntegrals([]);
       setTangents([]);
@@ -729,6 +763,7 @@ export const useFunctionGrapherState = () => {
       config, setConfig,
       functions, setFunctions,
       points, setPoints,
+      arrows, setArrows,
       verticalLines, setVerticalLines,
       integrals, setIntegrals,
       tangents, setTangents,
@@ -751,6 +786,7 @@ export const useFunctionGrapherState = () => {
       addIntegral, updateIntegral, removeIntegral,
       addVerticalLine, updateVerticalLine, removeVerticalLine,
       addPoint, updatePoint, removePoint,
+      addArrow, updateArrow, removeArrow,
       updateFeatures,
       handleSettingChange,
       togglePiX, togglePiY,
