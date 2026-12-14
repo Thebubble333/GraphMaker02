@@ -3,7 +3,7 @@ import React from 'react';
 import * as math from 'mathjs';
 import { FunctionDef, FeaturePoint, VerticalLineDef, PointDef } from '../../types';
 import { preprocessMathExpression } from '../../utils/mathAnalysis';
-import { Plus, Trash2, Eye, EyeOff, ChevronDown, ChevronRight, Crosshair, Lock, AlertCircle } from 'lucide-react';
+import { Plus, Trash2, Eye, EyeOff, ChevronDown, ChevronRight, Crosshair, Lock, AlertCircle, RotateCcw, Tag } from 'lucide-react';
 import { FeatureSet } from './FeatureSet';
 
 interface FunctionListProps {
@@ -536,13 +536,31 @@ export const FunctionList: React.FC<FunctionListProps> = ({
                                 <Trash2 size={15} />
                             </button>
                         </div>
-                        <div className="mb-2">
+                        <div className="mb-2 flex items-center gap-1">
                             <input 
                                 type="text" placeholder="Label (e.g. A(2, 3) or P)"
                                 value={pt.label}
                                 onChange={(e) => onUpdatePoint(pt.id, { label: e.target.value })}
-                                className="w-full border border-gray-300 rounded px-2 py-1 text-xs"
+                                className="flex-1 min-w-0 border border-gray-300 rounded px-2 py-1 text-xs"
                             />
+                            {pt.label && (
+                                <button
+                                    onClick={() => onUpdatePoint(pt.id, { showLabel: pt.showLabel === false ? true : false })}
+                                    className={`p-1 rounded border transition-colors ${pt.showLabel !== false ? 'border-blue-200 bg-blue-50 text-blue-600' : 'border-gray-200 text-gray-400 hover:text-gray-600'}`}
+                                    title={pt.showLabel !== false ? "Hide label" : "Show label"}
+                                >
+                                    <Tag size={13} />
+                                </button>
+                            )}
+                            {((pt.customLabelOffset?.x || 0) !== 0 || (pt.customLabelOffset?.y || 0) !== 0) && (
+                                <button
+                                    onClick={() => onUpdatePoint(pt.id, { customLabelOffset: { x: 0, y: 0 } })}
+                                    className="p-1 rounded border border-gray-200 text-gray-500 hover:text-blue-600 hover:border-blue-200 transition-colors"
+                                    title="Reset label position"
+                                >
+                                    <RotateCcw size={13} />
+                                </button>
+                            )}
                         </div>
                         <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2">

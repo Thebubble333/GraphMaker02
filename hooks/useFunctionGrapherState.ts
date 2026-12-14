@@ -427,15 +427,15 @@ export const useFunctionGrapherState = () => {
   };
 
   // Tangents CRUD
-  const addTangent = (customX?: number, customFuncId?: string) => {
+  const addTangent = (customX?: number, customFuncId?: string, customMode: 'tangent' | 'normal' = 'tangent') => {
       const targetFunc = (customFuncId ? functions.find(f => f.id === customFuncId) : null)
           || functions.find(f => f.type !== 'parameter' && !f.isParametric && !f.locked)
           || functions[0];
       if (!targetFunc) return;
 
       const derivedId = Date.now().toString() + "_derived";
-      const x = customX !== undefined ? Number(customX.toFixed(2)) : 1;
-      const mode = 'tangent';
+      const x = typeof customX === 'number' && isFinite(customX) ? Number(customX.toFixed(2)) : 1;
+      const mode = customMode;
       const eqn = calculateTangentEquation(targetFunc.expression, x, mode, globalScope);
 
       setFunctions(prev => [...prev, {
@@ -512,10 +512,29 @@ export const useFunctionGrapherState = () => {
 
   // Other CRUD
   const updateFeatures = (ids: string[], updates: Partial<FeaturePoint>) => setFeatures(prev => prev.map(f => ids.includes(f.id) ? { ...f, ...updates } : f));
-  const addVerticalLine = (customX?: string) => setVerticalLines([...verticalLines, { id: Date.now().toString(), x: customX ?? '2', color: '#000000', lineType: 'dashed', strokeWidth: 1.5, visible: true }]);
+  const addVerticalLine = (customX?: string) => {
+      const id = Date.now().toString();
+      setVerticalLines(prev => [...prev, { id, x: customX ?? '2', color: '#000000', lineType: 'dashed', strokeWidth: 1.5, visible: true }]);
+      return id;
+  };
   const updateVerticalLine = (id: string, u: Partial<VerticalLineDef>) => setVerticalLines(l => l.map(x => x.id === id ? { ...x, ...u } : x));
   const removeVerticalLine = (id: string) => setVerticalLines(l => l.filter(x => x.id !== id));
-  const addPoint = (customX?: string, customY?: string) => setPoints([...points, { id: Date.now().toString(), x: customX ?? '0', y: customY ?? '0', color: '#000000', size: 4, style: 'filled', label: customX && customY ? `(${customX}, ${customY})` : '', visible: true }]);
+  const addPoint = (customX?: string, customY?: string) => {
+      const id = Date.now().toString();
+      setPoints(prev => [...prev, {
+          id,
+          x: customX ?? '0',
+          y: customY ?? '0',
+          color: '#000000',
+          size: 4,
+          style: 'filled',
+          label: customX && customY ? `(${customX}, ${customY})` : '',
+          showLabel: true,
+          customLabelOffset: { x: 0, y: 0 },
+          visible: true
+      }]);
+      return id;
+  };
   const updatePoint = (id: string, u: Partial<PointDef>) => setPoints(p => p.map(x => x.id === id ? { ...x, ...u } : x));
   const removePoint = (id: string) => setPoints(p => p.filter(x => x.id !== id));
   const handleSettingChange = (field: keyof typeof windowSettings, value: string) => {

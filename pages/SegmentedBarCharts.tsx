@@ -212,6 +212,7 @@ const SegmentedBarCharts: React.FC = () => {
     const { onMouseDown, onMouseMove, onMouseUp } = useDragSystem(previewScale);
 
     const handleAxisLabelDragStart = (axis: 'x' | 'y', e: React.MouseEvent) => {
+        if (cropMode) return;
         const initialOffsets = {
             xx: config.offsetXAxisLabelX, xy: config.offsetXAxisLabelY,
             yx: config.offsetYAxisLabelX, yy: config.offsetYAxisLabelY
@@ -222,7 +223,16 @@ const SegmentedBarCharts: React.FC = () => {
         });
     };
 
+    const handleOriginLabelDragStart = (e: React.MouseEvent) => {
+        if (cropMode) return;
+        const initOffset = config.originLabelOffset || { x: 0, y: 0 };
+        onMouseDown(e, initOffset, (dx, dy, init) => {
+            setConfig(prev => ({ ...prev, originLabelOffset: { x: init.x + dx, y: init.y + dy } }));
+        }, undefined, 'origin-label');
+    };
+
     const handleArrowDragStart = (axis: 'x' | 'y', side: 'positive' | 'negative', e: React.MouseEvent) => {
+        if (cropMode) return;
         const initRange = { x: config.xRange, y: config.yRange };
         onMouseDown(e, initRange, (dx, dy, init, ev) => {
             const updates = calculateAxisResize(axis, dx, dy, engine.scaleX, engine.scaleY, init, side, ev.shiftKey);
@@ -313,6 +323,7 @@ const SegmentedBarCharts: React.FC = () => {
                 data-target-id="legend"
                 transform={`translate(${legX}, ${legY})`}
                 onMouseDown={(e) => {
+                    if (cropMode) return;
                     onMouseDown(e, legendPos, (dx, dy, init) => {
                         setLegendPos({ x: init.x + dx, y: init.y + dy });
                     });
@@ -494,9 +505,10 @@ const SegmentedBarCharts: React.FC = () => {
         }
 
         if (contextMenu.targetType === 'axis-label') {
-            const isX = contextMenu.targetId === 'x-axis-label';
+            const isX = contextMenu.targetId === 'x' || contextMenu.targetId === 'x-axis-label';
+            const isOrigin = contextMenu.targetId === 'origin';
             return {
-                header: isX ? 'X-Axis Label' : 'Y-Axis Label',
+                header: isOrigin ? 'Origin Label' : isX ? 'X-Axis Label' : 'Y-Axis Label',
                 items: [
                     {
                         label: 'Edit Label Text in Style Tab',
@@ -508,7 +520,8 @@ const SegmentedBarCharts: React.FC = () => {
                         label: 'Reset Label Position',
                         icon: <RotateCcw size={14} />,
                         onClick: () => {
-                            if (isX) setConfig(prev => ({ ...prev, offsetXAxisLabelX: 0, offsetXAxisLabelY: 0 }));
+                            if (isOrigin) setConfig(prev => ({ ...prev, originLabelOffset: { x: 0, y: 0 } }));
+                            else if (isX) setConfig(prev => ({ ...prev, offsetXAxisLabelX: 0, offsetXAxisLabelY: 0 }));
                             else setConfig(prev => ({ ...prev, offsetYAxisLabelX: 0, offsetYAxisLabelY: 0 }));
                         }
                     }
@@ -884,7 +897,8 @@ const SegmentedBarCharts: React.FC = () => {
                                       <g className="axis-labels-layer">
                                           {engine.renderLabels(
                                               (e) => handleAxisLabelDragStart('x', e),
-                                              (e) => handleAxisLabelDragStart('y', e)
+                                              (e) => handleAxisLabelDragStart('y', e),
+                                              handleOriginLabelDragStart
                                           )}
                                       </g>
                                       <g className="axis-layer">

@@ -1,5 +1,5 @@
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 
 type DragHandler = (dx: number, dy: number, initialData: any, e: MouseEvent) => void;
 
@@ -53,6 +53,16 @@ export const useDragSystem = (previewScale: number) => {
     const onMouseUp = useCallback(() => {
         if (dragState?.onEnd) dragState.onEnd();
         setDragState(null);
+    }, [dragState]);
+
+    useEffect(() => {
+        if (!dragState) return;
+        const handleWindowMouseUp = () => {
+            if (dragState.onEnd) dragState.onEnd();
+            setDragState(null);
+        };
+        window.addEventListener('mouseup', handleWindowMouseUp);
+        return () => window.removeEventListener('mouseup', handleWindowMouseUp);
     }, [dragState]);
 
     return { 

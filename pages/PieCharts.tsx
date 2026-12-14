@@ -167,21 +167,36 @@ const PieCharts: React.FC = () => {
       onMouseUp();
   };
 
+  const getPieSvgPoint = (e: React.MouseEvent): { x: number; y: number; scaleX: number; scaleY: number } | null => {
+      const svg = document.getElementById('pie-svg') as unknown as SVGSVGElement | null;
+      if (!svg) return null;
+      const rect = svg.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return null;
+      const vb = svg.viewBox.baseVal;
+      const vbX = vb && vb.width > 0 ? vb.x : 0;
+      const vbY = vb && vb.height > 0 ? vb.y : 0;
+      const vbW = vb && vb.width > 0 ? vb.width : engine.widthPixels;
+      const vbH = vb && vb.height > 0 ? vb.height : engine.heightPixels;
+      return {
+          x: vbX + ((e.clientX - rect.left) / rect.width) * vbW,
+          y: vbY + ((e.clientY - rect.top) / rect.height) * vbH,
+          scaleX: (vbW / rect.width) * previewScale,
+          scaleY: (vbH / rect.height) * previewScale
+      };
+  };
+
   // Rotation Handle
   const handleRotationDragStart = (e: React.MouseEvent) => {
       if (e.button === 2) return;
       if (cropMode) return;
       e.stopPropagation();
 
-      const svg = document.getElementById('pie-svg');
-      if (!svg) return;
-      const rect = svg.getBoundingClientRect();
-      const clickX = (e.clientX - rect.left) / previewScale;
-      const clickY = (e.clientY - rect.top) / previewScale;
+      const pt = getPieSvgPoint(e);
+      if (!pt) return;
 
-      onMouseDown(e, { clickX, clickY }, (dx, dy, init) => {
-          const curX = init.clickX + dx;
-          const curY = init.clickY + dy;
+      onMouseDown(e, { clickX: pt.x, clickY: pt.y, scaleX: pt.scaleX, scaleY: pt.scaleY }, (dx, dy, init) => {
+          const curX = init.clickX + dx * init.scaleX;
+          const curY = init.clickY + dy * init.scaleY;
           const cx = pieConfig.cx;
           const cy = pieConfig.cy;
           
@@ -253,19 +268,16 @@ const PieCharts: React.FC = () => {
           return;
       }
 
-      const svg = document.getElementById('pie-svg');
-      if (!svg) return;
-      const rect = svg.getBoundingClientRect();
-      const startX = (e.clientX - rect.left) / previewScale;
-      const startY = (e.clientY - rect.top) / previewScale;
+      const pt = getPieSvgPoint(e);
+      if (!pt) return;
       
       // Calculate initial radius of mouse
-      const startR = Math.sqrt(Math.pow(startX - pieConfig.cx, 2) + Math.pow(startY - pieConfig.cy, 2));
+      const startR = Math.sqrt(Math.pow(pt.x - pieConfig.cx, 2) + Math.pow(pt.y - pieConfig.cy, 2));
       const initialOffset = pieConfig.labelRadiusOffset;
 
-      onMouseDown(e, { startR, initialOffset }, (dx, dy, init) => {
-          const curX = startX + dx;
-          const curY = startY + dy;
+      onMouseDown(e, { startX: pt.x, startY: pt.y, scaleX: pt.scaleX, scaleY: pt.scaleY, startR, initialOffset }, (dx, dy, init) => {
+          const curX = init.startX + dx * init.scaleX;
+          const curY = init.startY + dy * init.scaleY;
           const curR = Math.sqrt(Math.pow(curX - pieConfig.cx, 2) + Math.pow(curY - pieConfig.cy, 2));
           
           const deltaR = curR - init.startR;

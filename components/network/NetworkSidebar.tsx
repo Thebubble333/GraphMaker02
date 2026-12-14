@@ -414,7 +414,7 @@ export const NetworkSidebar: React.FC<NetworkSidebarProps> = ({
                                             canvasWidth,
                                             canvasHeight
                                         );
-                                        if (!res.error) {
+                                        if (res.nodes.length > 0) {
                                             forceSnapshot();
                                             setNodes(res.nodes);
                                             setEdges(res.edges);
@@ -463,7 +463,7 @@ export const NetworkSidebar: React.FC<NetworkSidebarProps> = ({
                                     canvasWidth,
                                     canvasHeight
                                 );
-                                if (!res.error) {
+                                if (res.nodes.length > 0) {
                                     forceSnapshot();
                                     setNodes(res.nodes);
                                     setEdges(res.edges);

@@ -11,7 +11,7 @@ import { GraphContextMenu, ContextMenuItem } from '../components/GraphContextMen
 import { useGraphInteraction } from '../hooks/useGraphInteraction';
 import { useDragSystem } from '../hooks/useDragSystem';
 import { useHistory } from '../hooks/useHistory';
-import { calculateAxisLabelDrag } from '../utils/dragStrategies';
+import { calculateAxisLabelDrag, calculateAxisResize } from '../utils/dragStrategies';
 
 import { WindowSettings } from '../components/settings/WindowSettings';
 import { AppearanceSettings } from '../components/settings/AppearanceSettings';
@@ -112,7 +112,8 @@ export default function DotPlots() {
 
   const [rawDataInput, setRawDataInput] = useState('');
   const [rawInputMode, setRawInputMode] = useState<'values' | 'pairs'>('values');
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null);
+  const [rawDataError, setRawDataError] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; title?: string; items: ContextMenuItem[] } | null>(null);
 
   const currentSnapshot = useMemo<DotPlotsSavedState>(() => ({
       config, data, dimCm, isFixedSize, windowSettings,
@@ -331,6 +332,7 @@ export default function DotPlots() {
   const { onMouseDown, onMouseMove, onMouseUp } = useDragSystem(previewScale);
 
   const handleQuartileDragStart = (e: React.MouseEvent) => {
+      if (cropMode) return;
       onMouseDown(e, { x: quartileOffsetX, y: quartileOffsetY }, (dx, dy, init) => {
           setQuartileOffsetX(init.x + dx);
           setQuartileOffsetY(init.y + dy);
@@ -338,13 +340,45 @@ export default function DotPlots() {
   };
 
   const handleAxisLabelDragStart = (axis: 'x' | 'y', e: React.MouseEvent) => {
+      if (cropMode) return;
       const initialOffsets = {
           xx: config.offsetXAxisLabelX, xy: config.offsetXAxisLabelY,
           yx: config.offsetYAxisLabelX, yy: config.offsetYAxisLabelY
       };
-      onMouseDown(e, initialOffsets, (dx, dy, initial) => {
-          setConfig(prev => calculateAxisLabelDrag(prev, axis, dx, dy, initial));
+      onMouseDown(e, initialOffsets, (dx, dy, initial, ev) => {
+          const updates = calculateAxisLabelDrag(config, dx, dy, axis, initial, { alt: ev.altKey, ctrl: ev.ctrlKey || ev.metaKey });
+          setConfig(prev => ({ ...prev, ...updates }));
       }, undefined, 'axisLabel');
+  };
+
+  const handleOriginLabelDragStart = (e: React.MouseEvent) => {
+      if (cropMode) return;
+      const initOffset = config.originLabelOffset || { x: 0, y: 0 };
+      onMouseDown(e, initOffset, (dx, dy, init) => {
+          setConfig(prev => ({ ...prev, originLabelOffset: { x: init.x + dx, y: init.y + dy } }));
+      }, undefined, 'origin-label');
+  };
+
+  const handleArrowDragStart = (axis: 'x' | 'y', side: 'positive' | 'negative', e: React.MouseEvent) => {
+      if (cropMode) return;
+      if (axis === 'y') return;
+      const initRange = { x: config.xRange, y: config.yRange };
+      onMouseDown(e, initRange, (dx, dy, init, ev) => {
+          const updates = calculateAxisResize(axis, dx, dy, engine.scaleX, engine.scaleY, init, side, ev.shiftKey);
+          if (Object.keys(updates).length > 0) {
+              setWindowSettings(prev => ({ ...prev, ...updates }));
+          }
+      }, undefined, 'axis-resize');
+  };
+
+  const handleGlobalMouseMove = (e: React.MouseEvent) => {
+      if (handleCropMouseMove(e)) return;
+      onMouseMove(e);
+  };
+
+  const handleGlobalMouseUp = () => {
+      handleCropMouseUp();
+      onMouseUp();
   };
 
   const handleAddRow = () => {
@@ -363,6 +397,7 @@ export default function DotPlots() {
   };
 
   const handleGenerateFromRaw = () => {
+    setRawDataError(null);
     if (!rawDataInput.trim()) return;
     
     if (rawInputMode === 'values') {
@@ -370,7 +405,7 @@ export default function DotPlots() {
       const numbers = items.map(Number).filter(n => !isNaN(n));
       
       if (numbers.length === 0) {
-        alert("No valid numbers found in raw data.");
+        setRawDataError("No valid numbers found in raw data.");
         return;
       }
 
@@ -413,7 +448,7 @@ export default function DotPlots() {
       if (newData.length > 0) {
         setData(newData.sort((a, b) => a.value - b.value));
       } else {
-        alert("Could not parse pairs. Ensure format is 'Value, Frequency, Value, Frequency...'");
+        setRawDataError("Could not parse pairs. Ensure format is 'Value, Frequency, Value, Frequency...'");
         return;
       }
     }
@@ -510,9 +545,11 @@ export default function DotPlots() {
       }
 
       const items: ContextMenuItem[] = [];
+      let title = 'Dot Plot Canvas';
 
       if (targetType === 'dot-column' && targetId) {
           const row = data.find(r => r.id === targetId);
+          title = row ? `Column (Value ${row.value})` : 'Dot Column';
           items.push(
               { label: `Edit Column (Value ${row?.value ?? ''}, Freq ${row?.frequency ?? ''})`, onClick: () => focusSidebarElement('data', `dot-row-${targetId}`) },
               {
@@ -538,17 +575,32 @@ export default function DotPlots() {
               }
           );
       } else if (targetType === 'quartiles') {
+          title = 'Quartiles Overlay';
           items.push(
               { label: 'Configure Quartile Options', onClick: () => focusSidebarElement('style') },
               { label: 'Reset Quartile Offset', onClick: () => { recordNow(); setQuartileOffsetX(0); setQuartileOffsetY(0); } },
               { label: 'Hide Quartiles', danger: true, dividerAbove: true, onClick: () => { recordNow(); setShowQuartiles(false); } }
           );
       } else if (targetType === 'axis-label') {
+          title = targetId === 'origin' ? 'Origin Label' : targetId === 'y' ? 'Y-Axis Label' : 'X-Axis Label';
           items.push(
               { label: 'Edit Axis Label', onClick: () => focusSidebarElement('style') },
-              { label: 'Reset Axis Label Offset', onClick: () => { recordNow(); setConfig(p => ({ ...p, offsetXAxisLabelX: 0, offsetXAxisLabelY: 0 })); } }
+              {
+                  label: 'Reset Label Position',
+                  onClick: () => {
+                      recordNow();
+                      if (targetId === 'origin') {
+                          setConfig(p => ({ ...p, originLabelOffset: { x: 0, y: 0 } }));
+                      } else if (targetId === 'y') {
+                          setConfig(p => ({ ...p, offsetYAxisLabelX: 0, offsetYAxisLabelY: 0 }));
+                      } else {
+                          setConfig(p => ({ ...p, offsetXAxisLabelX: 0, offsetXAxisLabelY: 0 }));
+                      }
+                  }
+              }
           );
       } else if (targetType === 'axis') {
+          title = 'X-Axis';
           items.push(
               { label: 'Configure Axis Window & Steps', onClick: () => focusSidebarElement('window') },
               { label: 'Configure Axis Appearance', onClick: () => focusSidebarElement('style') }
@@ -566,7 +618,7 @@ export default function DotPlots() {
           );
       }
 
-      setContextMenu({ x: e.clientX, y: e.clientY, items });
+      setContextMenu({ x: e.clientX, y: e.clientY, title, items });
   };
 
   return (
@@ -678,11 +730,16 @@ export default function DotPlots() {
                   </p>
                   <textarea 
                     value={rawDataInput} 
-                    onChange={(e) => setRawDataInput(e.target.value)}
+                    onChange={(e) => { setRawDataInput(e.target.value); if (rawDataError) setRawDataError(null); }}
                     className="flex-1 w-full border border-gray-300 rounded-md p-2 text-sm font-mono resize-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none"
                     placeholder={rawInputMode === 'values' ? "134 135 135 136 136 136" : "134, 3\n135, 7\n136, 10"}
                   />
                 </div>
+                {rawDataError && (
+                  <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded px-2.5 py-1.5">
+                    {rawDataError}
+                  </p>
+                )}
                 <button 
                   onClick={handleGenerateFromRaw}
                   className="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-sm font-medium transition-colors shadow-sm"
@@ -849,9 +906,9 @@ export default function DotPlots() {
         <div 
           className="flex-1 overflow-auto bg-neutral-100 flex p-4 relative canvas-viewport"
           ref={containerRef}
-          onMouseMove={onMouseMove}
-          onMouseUp={onMouseUp}
-          onMouseLeave={onMouseUp}
+          onMouseMove={handleGlobalMouseMove}
+          onMouseUp={handleGlobalMouseUp}
+          onMouseLeave={handleGlobalMouseUp}
         >
           <div
             className="m-auto shrink-0"
@@ -868,6 +925,7 @@ export default function DotPlots() {
                 transform: `scale(${previewScale})`,
                 transformOrigin: 'top left'
               }}
+              onMouseDown={handleCropMouseDown}
             >
               <svg
                 id="graph-svg"
@@ -875,10 +933,6 @@ export default function DotPlots() {
                 height={engine.heightPixels}
                 viewBox={customViewBox || `0 0 ${engine.widthPixels} ${engine.heightPixels}`}
                 className="block"
-                onMouseDown={handleCropMouseDown}
-                onMouseMove={handleCropMouseMove}
-                onMouseUp={handleCropMouseUp}
-                onMouseLeave={handleCropMouseUp}
                 onContextMenu={handleSvgContextMenu}
                 style={{ cursor: cropMode ? 'crosshair' : 'default', fontFamily: 'sans-serif' }}
               >
@@ -895,10 +949,11 @@ export default function DotPlots() {
 
                 <rect x="0" y="0" width={engine.widthPixels} height={engine.heightPixels} fill="white" />
                 {engine.renderGrid()}
-                {engine.renderAxes()}
+                {engine.renderAxes((axis, side, e) => handleArrowDragStart(axis, side, e))}
                 {engine.renderLabels(
                   (e) => handleAxisLabelDragStart('x', e),
-                  (e) => handleAxisLabelDragStart('y', e)
+                  (e) => handleAxisLabelDragStart('y', e),
+                  handleOriginLabelDragStart
                 )}
 
                 <g clipPath="url(#graph-clip)">
@@ -925,6 +980,7 @@ export default function DotPlots() {
             <GraphContextMenu
               x={contextMenu.x}
               y={contextMenu.y}
+              title={contextMenu.title}
               items={contextMenu.items}
               onClose={() => setContextMenu(null)}
             />

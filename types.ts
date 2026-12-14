@@ -256,6 +256,8 @@ export interface PointDef {
   size: number;
   style: 'filled' | 'hollow';
   label: string;
+  showLabel?: boolean;
+  customLabelOffset?: { x: number; y: number };
   visible: boolean;
 }
 

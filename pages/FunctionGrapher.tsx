@@ -1,12 +1,13 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import * as math from 'mathjs';
 import { BaseGraphEngine } from '../utils/graphBase';
 import { renderFunctionPlots, renderVerticalLines, renderFeatures, renderPoints, renderIntegrals, renderTangents } from '../utils/graphRenderers';
-import { FunctionDef } from '../types';
-import { calculateTangentEquation, findSnapPoint } from '../utils/mathAnalysis';
-import { Settings, List, Sliders, Palette, PenTool, EyeOff, Trash2, Edit3, Tag, MoveUpRight, Plus, RefreshCcw } from 'lucide-react';
+import { calculateTangentEquation, findSnapPoint, getDefaultOffset, preprocessMathExpression } from '../utils/mathAnalysis';
+import { Settings, List, Sliders, Palette, PenTool, EyeOff, Trash2, Edit3, Tag, MoveUpRight, Plus, RefreshCcw, Circle } from 'lucide-react';
 
 // Shared Components & Hooks
 import { GraphToolbar } from '../components/GraphToolbar';
+import { GraphContextMenu, ContextMenuItem } from '../components/GraphContextMenu';
 import { useGraphInteraction } from '../hooks/useGraphInteraction';
 import { useDragSystem } from '../hooks/useDragSystem';
 import { calculateAxisLabelDrag, calculateAxisResize } from '../utils/dragStrategies';
@@ -78,23 +79,19 @@ const FunctionGrapher: React.FC = () => {
       handleCropMouseDown, handleCropMouseMove, handleCropMouseUp
   } = useGraphInteraction('graph-svg', engine.widthPixels, engine.heightPixels, dimCm.width, false, false, config.cropPadding);
 
-  // Close context menu on outside click or Escape
+  // Close pocket picker on Escape
   useEffect(() => {
-      if (!contextMenu && !pickingIntegralId) return;
-      const close = () => setContextMenu(null);
+      if (!pickingIntegralId) return;
       const onKey = (e: KeyboardEvent) => {
           if (e.key === 'Escape') {
-              setContextMenu(null);
               setPickingIntegralId(null);
           }
       };
-      window.addEventListener('click', close);
       window.addEventListener('keydown', onKey);
       return () => {
-          window.removeEventListener('click', close);
           window.removeEventListener('keydown', onKey);
       };
-  }, [contextMenu, pickingIntegralId]);
+  }, [pickingIntegralId]);
 
   const focusSidebarItem = (tab: 'data' | 'tools' | 'window' | 'style', itemId: string) => {
       setActiveTab(tab);
@@ -111,6 +108,7 @@ const FunctionGrapher: React.FC = () => {
 
   // 1. Axis Label Drag Handler
   const handleAxisLabelDragStart = (axis: 'x' | 'y', e: React.MouseEvent) => {
+      if (cropMode) return;
       const initialOffsets = {
           xx: config.offsetXAxisLabelX, xy: config.offsetXAxisLabelY,
           yx: config.offsetYAxisLabelX, yy: config.offsetYAxisLabelY
@@ -124,6 +122,7 @@ const FunctionGrapher: React.FC = () => {
 
   // 2. Axis Resize (Arrow) Drag Handler
   const handleArrowDragStart = (axis: 'x' | 'y', side: 'positive' | 'negative', e: React.MouseEvent) => {
+      if (cropMode) return;
       const initRange = { x: config.xRange, y: config.yRange };
       
       onMouseDown(e, initRange, (dx, dy, init, ev) => {
@@ -194,6 +193,77 @@ const FunctionGrapher: React.FC = () => {
               originLabelOffset: { x: init.x + dx, y: init.y + dy }
           }));
       }, undefined, 'origin-label');
+  };
+
+  // 6. Custom Point Label Drag Handler
+  const handlePointLabelDragStart = (id: string, e: React.MouseEvent) => {
+      if (cropMode) return;
+      const pt = points.find(p => p.id === id);
+      if (!pt) return;
+      const initOffset = pt.customLabelOffset || { x: 0, y: 0 };
+
+      onMouseDown(e, { x: initOffset.x, y: initOffset.y }, (dx, dy, init) => {
+          setPoints(prev => prev.map(p =>
+              p.id === id ? { ...p, customLabelOffset: { x: init.x + dx, y: init.y + dy } } : p
+          ));
+      }, undefined, 'point-label');
+  };
+
+  const evaluateMathValue = (expr: string | number): number => {
+      if (typeof expr === 'number') return isFinite(expr) ? expr : 0;
+      try {
+          const val = math.evaluate(preprocessMathExpression(expr).parsed, globalScope);
+          return typeof val === 'number' && isFinite(val) ? val : 0;
+      } catch {
+          return 0;
+      }
+  };
+
+  // 7. Custom Point Marker Drag Handler (Shift snaps to grid step)
+  const handlePointDragStart = (id: string, e: React.MouseEvent) => {
+      if (cropMode) return;
+      const pt = points.find(p => p.id === id);
+      if (!pt) return;
+      const startX = evaluateMathValue(pt.x);
+      const startY = evaluateMathValue(pt.y);
+
+      onMouseDown(e, { startX, startY }, (dx, dy, init, ev) => {
+          if (!engine.scaleX || !engine.scaleY) return;
+          let nextX = init.startX + dx / engine.scaleX;
+          let nextY = init.startY - dy / engine.scaleY;
+          if (!isFinite(nextX) || !isFinite(nextY)) return;
+
+          if (ev.shiftKey) {
+              const stepX = (config.piXAxis ? Math.PI / 2 : config.majorStep[0]) / Math.max(1, config.subdivisions[0] || 2);
+              const stepY = (config.piYAxis ? Math.PI / 2 : config.majorStep[1]) / Math.max(1, config.subdivisions[1] || 2);
+              if (stepX > 0) nextX = Math.round(nextX / stepX) * stepX;
+              if (stepY > 0) nextY = Math.round(nextY / stepY) * stepY;
+          }
+
+          const fmt = (n: number) => String(Number(n.toFixed(2)));
+          updatePoint(id, { x: fmt(nextX), y: fmt(nextY) });
+      }, undefined, 'point-drag');
+  };
+
+  // 8. Vertical Line Drag Handler (Shift snaps to grid step)
+  const handleVLineDragStart = (id: string, e: React.MouseEvent) => {
+      if (cropMode) return;
+      const vl = verticalLines.find(v => v.id === id);
+      if (!vl) return;
+      const startX = evaluateMathValue(vl.x);
+
+      onMouseDown(e, { startX }, (dx, _dy, init, ev) => {
+          if (!engine.scaleX) return;
+          let nextX = init.startX + dx / engine.scaleX;
+          if (!isFinite(nextX)) return;
+
+          if (ev.shiftKey) {
+              const stepX = (config.piXAxis ? Math.PI / 2 : config.majorStep[0]) / Math.max(1, config.subdivisions[0] || 2);
+              if (stepX > 0) nextX = Math.round(nextX / stepX) * stepX;
+          }
+
+          updateVerticalLine(id, { x: String(Number(nextX.toFixed(2))) });
+      }, undefined, 'vline-drag');
   };
 
   // Convert mouse event on SVG to math coordinates
@@ -416,7 +486,7 @@ const FunctionGrapher: React.FC = () => {
                     {!config.studentMode && (
                         <>
                             {renderIntegrals(engine, integrals, functions, globalScope, verticalLines)}
-                            {renderVerticalLines(engine, verticalLines, globalScope)}
+                            {renderVerticalLines(engine, verticalLines, globalScope, handleVLineDragStart)}
                             {renderFunctionPlots(engine, functions, globalScope)}
                             {renderTangents(engine, tangents, functions, handleTangentDragStart, globalScope)}
                         </>
@@ -432,7 +502,9 @@ const FunctionGrapher: React.FC = () => {
                       handleFeatureLabelDragStart
                     )}
                   </g>
-                  <g className="points-layer">{!config.studentMode && renderPoints(engine, points, globalScope)}</g>
+                  <g className="points-layer">
+                    {!config.studentMode && renderPoints(engine, points, globalScope, handlePointLabelDragStart, handlePointDragStart)}
+                  </g>
 
                   {/* Crop Overlay inside SVG to match coordinates visually */}
                   {cropMode && selectionBox && (
@@ -477,290 +549,309 @@ const FunctionGrapher: React.FC = () => {
           )}
 
           {/* Right-Click Context Menu */}
-          {contextMenu && (
-              <div
-                  className="fixed bg-white border border-gray-200 rounded-lg shadow-xl py-1.5 w-60 z-50 text-xs text-gray-700"
-                  style={{
-                      left: Math.min(contextMenu.x, window.innerWidth - 250),
-                      top: Math.min(contextMenu.y, window.innerHeight - 240)
-                  }}
-                  onClick={(e) => e.stopPropagation()}
-              >
-                  <div className="px-3 py-1 border-b border-gray-100 text-[10px] font-bold uppercase tracking-wider text-gray-400 flex justify-between items-center">
-                      <span>{contextMenu.targetType === 'canvas' ? 'Graph Canvas' : `${contextMenu.targetType} Actions`}</span>
-                      <span className="font-mono text-gray-500">({contextMenu.mathX}, {contextMenu.mathY})</span>
-                  </div>
+          {contextMenu && (() => {
+              const items: ContextMenuItem[] = [];
+              let title = contextMenu.targetType === 'canvas' ? 'Graph Canvas' : `${contextMenu.targetType} Actions`;
 
-                  {contextMenu.targetType === 'function' && contextMenu.targetId && (() => {
-                      const fn = functions.find(f => f.id === contextMenu.targetId);
-                      if (!fn) return null;
-                      return (
-                          <>
-                              <button
-                                  onClick={() => { focusSidebarItem('data', `func-${fn.id}`); setContextMenu(null); }}
-                                  className="w-full px-3 py-1.5 text-left hover:bg-blue-50 hover:text-blue-600 flex items-center gap-2"
-                              >
-                                  <Edit3 size={13} /> Edit Curve in Sidebar
-                              </button>
-                              {!fn.isParametric && !fn.locked && (
-                                  <button
-                                      onClick={() => {
-                                          addTangent(fn.id, contextMenu.mathX, 'tangent');
-                                          setActiveTab('tools');
-                                          setContextMenu(null);
-                                      }}
-                                      className="w-full px-3 py-1.5 text-left hover:bg-blue-50 hover:text-blue-600 flex items-center gap-2"
-                                  >
-                                      <MoveUpRight size={13} /> Add Tangent at x = {contextMenu.mathX}
-                                  </button>
-                              )}
-                              <button
-                                  onClick={() => { updateFunction(fn.id, { visible: false }); setContextMenu(null); }}
-                                  className="w-full px-3 py-1.5 text-left hover:bg-gray-100 flex items-center gap-2"
-                              >
-                                  <EyeOff size={13} /> Hide Curve
-                              </button>
-                              {!fn.locked && (
-                                  <button
-                                      onClick={() => { removeFunction(fn.id); setContextMenu(null); }}
-                                      className="w-full px-3 py-1.5 text-left hover:bg-red-50 text-red-600 flex items-center gap-2"
-                                  >
-                                      <Trash2 size={13} /> Delete Function
-                                  </button>
-                              )}
-                          </>
-                      );
-                  })()}
+              if (contextMenu.targetType === 'function' && contextMenu.targetId) {
+                  const fn = functions.find(f => f.id === contextMenu.targetId);
+                  if (fn) {
+                      title = fn.isParametric ? 'Parametric Curve' : `Function: y = ${fn.expression || 'f(x)'}`;
+                      items.push({
+                          label: 'Edit Curve in Sidebar',
+                          icon: <Edit3 size={13} />,
+                          accent: true,
+                          onClick: () => focusSidebarItem('data', `func-${fn.id}`)
+                      });
+                      if (!fn.isParametric && !fn.locked) {
+                          items.push({
+                              label: `Add Tangent at x = ${contextMenu.mathX}`,
+                              icon: <MoveUpRight size={13} />,
+                              accent: true,
+                              onClick: () => {
+                                  addTangent(contextMenu.mathX, fn.id, 'tangent');
+                                  setActiveTab('tools');
+                              }
+                          });
+                          items.push({
+                              label: `Add Normal at x = ${contextMenu.mathX}`,
+                              icon: <MoveUpRight size={13} />,
+                              onClick: () => {
+                                  addTangent(contextMenu.mathX, fn.id, 'normal');
+                                  setActiveTab('tools');
+                              }
+                          });
+                      }
+                      items.push({
+                          label: 'Hide Curve',
+                          icon: <EyeOff size={13} />,
+                          dividerBefore: true,
+                          onClick: () => updateFunction(fn.id, { visible: false })
+                      });
+                      if (!fn.locked) {
+                          items.push({
+                              label: 'Delete Function',
+                              icon: <Trash2 size={13} />,
+                              danger: true,
+                              onClick: () => removeFunction(fn.id)
+                          });
+                      }
+                  }
+              } else if (contextMenu.targetType === 'feature' && contextMenu.targetId) {
+                  const ft = features.find(f => f.id === contextMenu.targetId);
+                  if (ft) {
+                      title = `Feature (${ft.type.replace(/-/g, ' ')})`;
+                      items.push({
+                          label: 'Locate in Sidebar',
+                          icon: <Edit3 size={13} />,
+                          accent: true,
+                          onClick: () => focusSidebarItem('data', `func-${ft.functionId}`)
+                      });
+                      items.push({
+                          label: ft.showLabel ? 'Hide Coordinate Label' : 'Show Coordinate Label',
+                          icon: <Tag size={13} />,
+                          onClick: () => updateFeatures([ft.id], { showLabel: !ft.showLabel })
+                      });
+                      if (ft.showLabel) {
+                          items.push({
+                              label: 'Reset Label Position',
+                              icon: <RefreshCcw size={13} />,
+                              onClick: () => updateFeatures([ft.id], { customLabelOffset: getDefaultOffset(ft.type) })
+                          });
+                      }
+                      items.push({
+                          label: 'Hide Feature Point',
+                          icon: <EyeOff size={13} />,
+                          danger: true,
+                          dividerBefore: true,
+                          onClick: () => updateFeatures([ft.id], { visible: false })
+                      });
+                  }
+              } else if (contextMenu.targetType === 'tangent' && contextMenu.targetId) {
+                  const tan = tangents.find(t => t.id === contextMenu.targetId);
+                  if (tan) {
+                      title = tan.mode === 'normal' ? 'Normal Line' : 'Tangent Line';
+                      items.push({
+                          label: 'Edit in Tools Sidebar',
+                          icon: <Edit3 size={13} />,
+                          accent: true,
+                          onClick: () => focusSidebarItem('tools', `tangent-${tan.id}`)
+                      });
+                      items.push({
+                          label: tan.mode === 'tangent' ? 'Switch to Normal Line' : 'Switch to Tangent Line',
+                          icon: <MoveUpRight size={13} />,
+                          onClick: () => updateTangent(tan.id, { mode: tan.mode === 'tangent' ? 'normal' : 'tangent' })
+                      });
+                      items.push({
+                          label: tan.showPoint ? 'Hide Tangency Point' : 'Show Tangency Point',
+                          icon: <Circle size={13} />,
+                          onClick: () => updateTangent(tan.id, { showPoint: !tan.showPoint })
+                      });
+                      items.push({
+                          label: 'Hide Line',
+                          icon: <EyeOff size={13} />,
+                          dividerBefore: true,
+                          onClick: () => updateTangent(tan.id, { visible: false })
+                      });
+                      items.push({
+                          label: 'Delete Tangent',
+                          icon: <Trash2 size={13} />,
+                          danger: true,
+                          onClick: () => removeTangent(tan.id)
+                      });
+                  }
+              } else if (contextMenu.targetType === 'integral' && contextMenu.targetId) {
+                  title = 'Shaded Region';
+                  items.push({
+                      label: 'Edit Shaded Region in Tools',
+                      icon: <Edit3 size={13} />,
+                      accent: true,
+                      onClick: () => focusSidebarItem('tools', `integral-${contextMenu.targetId}`)
+                  });
+                  items.push({
+                      label: `Focus Pocket at (${contextMenu.mathX}, ${contextMenu.mathY})`,
+                      icon: <Plus size={13} />,
+                      accent: true,
+                      onClick: () => updateIntegral(contextMenu.targetId!, {
+                          seedPoint: { x: contextMenu.mathX, y: contextMenu.mathY },
+                          shadingMode: 'auto'
+                      })
+                  });
+                  items.push({
+                      label: 'Hide Shaded Region',
+                      icon: <EyeOff size={13} />,
+                      dividerBefore: true,
+                      onClick: () => updateIntegral(contextMenu.targetId!, { visible: false })
+                  });
+                  items.push({
+                      label: 'Delete Shaded Region',
+                      icon: <Trash2 size={13} />,
+                      danger: true,
+                      onClick: () => removeIntegral(contextMenu.targetId!)
+                  });
+              } else if (contextMenu.targetType === 'vline' && contextMenu.targetId) {
+                  const vl = verticalLines.find(v => v.id === contextMenu.targetId);
+                  title = vl ? `Vertical Line (x = ${vl.x})` : 'Vertical Line';
+                  items.push({
+                      label: 'Edit Vertical Line in Sidebar',
+                      icon: <Edit3 size={13} />,
+                      accent: true,
+                      onClick: () => focusSidebarItem('data', `vline-${contextMenu.targetId}`)
+                  });
+                  items.push({
+                      label: 'Hide Vertical Line',
+                      icon: <EyeOff size={13} />,
+                      dividerBefore: true,
+                      onClick: () => updateVerticalLine(contextMenu.targetId!, { visible: false })
+                  });
+                  items.push({
+                      label: 'Delete Vertical Line',
+                      icon: <Trash2 size={13} />,
+                      danger: true,
+                      onClick: () => removeVerticalLine(contextMenu.targetId!)
+                  });
+              } else if (contextMenu.targetType === 'point' && contextMenu.targetId) {
+                  const pt = points.find(p => p.id === contextMenu.targetId);
+                  if (pt) {
+                      title = pt.label ? `Custom Point: ${pt.label}` : `Custom Point (${pt.x}, ${pt.y})`;
+                      items.push({
+                          label: 'Edit Point in Sidebar',
+                          icon: <Edit3 size={13} />,
+                          accent: true,
+                          onClick: () => focusSidebarItem('data', `point-${pt.id}`)
+                      });
+                      if (pt.label) {
+                          items.push({
+                              label: pt.showLabel === false ? 'Show Point Label' : 'Hide Point Label',
+                              icon: <Tag size={13} />,
+                              onClick: () => updatePoint(pt.id, { showLabel: pt.showLabel === false ? true : false })
+                          });
+                      }
+                      if ((pt.customLabelOffset?.x || 0) !== 0 || (pt.customLabelOffset?.y || 0) !== 0) {
+                          items.push({
+                              label: 'Reset Label Position',
+                              icon: <RefreshCcw size={13} />,
+                              onClick: () => updatePoint(pt.id, { customLabelOffset: { x: 0, y: 0 } })
+                          });
+                      }
+                      items.push({
+                          label: pt.style === 'filled' ? 'Switch to Hollow Circle' : 'Switch to Filled Dot',
+                          icon: <Circle size={13} />,
+                          onClick: () => updatePoint(pt.id, { style: pt.style === 'filled' ? 'hollow' : 'filled' })
+                      });
+                      items.push({
+                          label: 'Hide Point',
+                          icon: <EyeOff size={13} />,
+                          dividerBefore: true,
+                          onClick: () => updatePoint(pt.id, { visible: false })
+                      });
+                      items.push({
+                          label: 'Delete Point',
+                          icon: <Trash2 size={13} />,
+                          danger: true,
+                          onClick: () => removePoint(pt.id)
+                      });
+                  }
+              } else if (contextMenu.targetType === 'axis' || contextMenu.targetType === 'axis-label' || contextMenu.targetType === 'grid') {
+                  title = contextMenu.targetType === 'axis-label'
+                      ? (contextMenu.targetId === 'x' ? 'X-Axis Label' : contextMenu.targetId === 'y' ? 'Y-Axis Label' : 'Origin Label')
+                      : contextMenu.targetType === 'axis'
+                      ? (contextMenu.targetId === 'x' ? 'X-Axis' : 'Y-Axis')
+                      : 'Grid & Axes';
+                  items.push({
+                      label: 'Edit Axis Range & Steps (Window)',
+                      icon: <Sliders size={13} />,
+                      accent: true,
+                      onClick: () => setActiveTab('window')
+                  });
+                  items.push({
+                      label: 'Edit Axis & Grid Appearance (Style)',
+                      icon: <Palette size={13} />,
+                      onClick: () => setActiveTab('style')
+                  });
+                  if (config.yRange[0] > 0 || config.yRange[1] < 0) {
+                      items.push({
+                          label: config.breakYAxis ? 'Hide Broken Y-Axis Symbol' : 'Show Broken Y-Axis Symbol',
+                          icon: <Sliders size={13} />,
+                          onClick: () => setConfig(prev => ({ ...prev, breakYAxis: !prev.breakYAxis }))
+                      });
+                  }
+                  if (contextMenu.targetType === 'axis-label') {
+                      items.push({
+                          label: 'Reset Label Position',
+                          icon: <RefreshCcw size={13} />,
+                          onClick: () => {
+                              if (contextMenu.targetId === 'x') {
+                                  setConfig(prev => ({ ...prev, offsetXAxisLabelX: 0, offsetXAxisLabelY: 0 }));
+                              } else if (contextMenu.targetId === 'y') {
+                                  setConfig(prev => ({ ...prev, offsetYAxisLabelX: 0, offsetYAxisLabelY: 0 }));
+                              } else if (contextMenu.targetId === 'origin') {
+                                  setConfig(prev => ({ ...prev, originLabelOffset: { x: 0, y: 0 } }));
+                              }
+                          }
+                      });
+                  }
+                  items.push({
+                      label: `Add Point at (${contextMenu.mathX}, ${contextMenu.mathY})`,
+                      icon: <Plus size={13} />,
+                      accent: true,
+                      dividerBefore: true,
+                      onClick: () => {
+                          const newId = addPoint(String(contextMenu.mathX), String(contextMenu.mathY));
+                          focusSidebarItem('data', `point-${newId}`);
+                      }
+                  });
+              } else {
+                  title = 'Graph Canvas';
+                  items.push({
+                      label: `Add Point at (${contextMenu.mathX}, ${contextMenu.mathY})`,
+                      icon: <Plus size={13} />,
+                      accent: true,
+                      onClick: () => {
+                          const newId = addPoint(String(contextMenu.mathX), String(contextMenu.mathY));
+                          focusSidebarItem('data', `point-${newId}`);
+                      }
+                  });
+                  items.push({
+                      label: `Add Vertical Line at x = ${contextMenu.mathX}`,
+                      icon: <Plus size={13} />,
+                      onClick: () => {
+                          const newId = addVerticalLine(String(contextMenu.mathX));
+                          focusSidebarItem('data', `vline-${newId}`);
+                      }
+                  });
+                  items.push({
+                      label: 'Add New Function f(x)',
+                      icon: <Plus size={13} />,
+                      onClick: () => {
+                          addFunction('function');
+                          setActiveTab('data');
+                      }
+                  });
+                  items.push({
+                      label: 'Edit Window & Axes Range',
+                      icon: <Sliders size={13} />,
+                      dividerBefore: true,
+                      onClick: () => setActiveTab('window')
+                  });
+                  items.push({
+                      label: 'Edit Grid & Style Settings',
+                      icon: <Palette size={13} />,
+                      onClick: () => setActiveTab('style')
+                  });
+              }
 
-                  {contextMenu.targetType === 'feature' && contextMenu.targetId && (() => {
-                      const ft = features.find(f => f.id === contextMenu.targetId);
-                      if (!ft) return null;
-                      return (
-                          <>
-                              <button
-                                  onClick={() => {
-                                      focusSidebarItem('data', `func-${ft.functionId}`);
-                                      setContextMenu(null);
-                                  }}
-                                  className="w-full px-3 py-1.5 text-left hover:bg-blue-50 hover:text-blue-600 flex items-center gap-2"
-                              >
-                                  <Edit3 size={13} /> Locate in Sidebar
-                              </button>
-                              <button
-                                  onClick={() => { updateFeatures([ft.id], { showLabel: !ft.showLabel }); setContextMenu(null); }}
-                                  className="w-full px-3 py-1.5 text-left hover:bg-gray-100 flex items-center gap-2"
-                              >
-                                  <Tag size={13} /> {ft.showLabel ? 'Hide Coordinate Label' : 'Show Coordinate Label'}
-                              </button>
-                              <button
-                                  onClick={() => { updateFeatures([ft.id], { visible: false }); setContextMenu(null); }}
-                                  className="w-full px-3 py-1.5 text-left hover:bg-red-50 text-red-600 flex items-center gap-2"
-                              >
-                                  <EyeOff size={13} /> Hide Feature Point
-                              </button>
-                          </>
-                      );
-                  })()}
-
-                  {contextMenu.targetType === 'tangent' && contextMenu.targetId && (
-                      <>
-                          <button
-                              onClick={() => { focusSidebarItem('tools', `tangent-${contextMenu.targetId}`); setContextMenu(null); }}
-                              className="w-full px-3 py-1.5 text-left hover:bg-blue-50 hover:text-blue-600 flex items-center gap-2"
-                          >
-                              <Edit3 size={13} /> Edit Tangent in Tools
-                          </button>
-                          <button
-                              onClick={() => { removeTangent(contextMenu.targetId!); setContextMenu(null); }}
-                              className="w-full px-3 py-1.5 text-left hover:bg-red-50 text-red-600 flex items-center gap-2"
-                          >
-                              <Trash2 size={13} /> Delete Tangent
-                          </button>
-                      </>
-                  )}
-
-                  {contextMenu.targetType === 'integral' && contextMenu.targetId && (
-                      <>
-                          <button
-                              onClick={() => { focusSidebarItem('tools', `integral-${contextMenu.targetId}`); setContextMenu(null); }}
-                              className="w-full px-3 py-1.5 text-left hover:bg-blue-50 hover:text-blue-600 flex items-center gap-2"
-                          >
-                              <Edit3 size={13} /> Edit Shaded Region in Tools
-                          </button>
-                          <button
-                              onClick={() => {
-                                  updateIntegral(contextMenu.targetId!, {
-                                      seedPoint: { x: contextMenu.mathX, y: contextMenu.mathY },
-                                      shadingMode: 'auto'
-                                  });
-                                  setContextMenu(null);
-                              }}
-                              className="w-full px-3 py-1.5 text-left hover:bg-blue-50 hover:text-blue-600 flex items-center gap-2"
-                          >
-                              <Plus size={13} /> Focus Pocket at ({contextMenu.mathX}, {contextMenu.mathY})
-                          </button>
-                          <button
-                              onClick={() => { removeIntegral(contextMenu.targetId!); setContextMenu(null); }}
-                              className="w-full px-3 py-1.5 text-left hover:bg-red-50 text-red-600 flex items-center gap-2"
-                          >
-                              <Trash2 size={13} /> Delete Shaded Region
-                          </button>
-                      </>
-                  )}
-
-                  {contextMenu.targetType === 'vline' && contextMenu.targetId && (
-                      <>
-                          <button
-                              onClick={() => { focusSidebarItem('data', `vline-${contextMenu.targetId}`); setContextMenu(null); }}
-                              className="w-full px-3 py-1.5 text-left hover:bg-blue-50 hover:text-blue-600 flex items-center gap-2"
-                          >
-                              <Edit3 size={13} /> Edit Vertical Line in Sidebar
-                          </button>
-                          <button
-                              onClick={() => { removeVerticalLine(contextMenu.targetId!); setContextMenu(null); }}
-                              className="w-full px-3 py-1.5 text-left hover:bg-red-50 text-red-600 flex items-center gap-2"
-                          >
-                              <Trash2 size={13} /> Delete Vertical Line
-                          </button>
-                      </>
-                  )}
-
-                  {contextMenu.targetType === 'point' && contextMenu.targetId && (
-                      <>
-                          <button
-                              onClick={() => { focusSidebarItem('data', `point-${contextMenu.targetId}`); setContextMenu(null); }}
-                              className="w-full px-3 py-1.5 text-left hover:bg-blue-50 hover:text-blue-600 flex items-center gap-2"
-                          >
-                              <Edit3 size={13} /> Edit Point in Sidebar
-                          </button>
-                          <button
-                              onClick={() => { removePoint(contextMenu.targetId!); setContextMenu(null); }}
-                              className="w-full px-3 py-1.5 text-left hover:bg-red-50 text-red-600 flex items-center gap-2"
-                          >
-                              <Trash2 size={13} /> Delete Point
-                          </button>
-                      </>
-                  )}
-
-                  {(contextMenu.targetType === 'axis' || contextMenu.targetType === 'axis-label' || contextMenu.targetType === 'grid') && (
-                      <>
-                          <button
-                              onClick={() => { setActiveTab('window'); setContextMenu(null); }}
-                              className="w-full px-3 py-1.5 text-left hover:bg-blue-50 hover:text-blue-600 flex items-center gap-2"
-                          >
-                              <Sliders size={13} /> Edit Axis Range & Steps (Window)
-                          </button>
-                          <button
-                              onClick={() => { setActiveTab('style'); setContextMenu(null); }}
-                              className="w-full px-3 py-1.5 text-left hover:bg-blue-50 hover:text-blue-600 flex items-center gap-2"
-                          >
-                              <Palette size={13} /> Edit Axis & Grid Appearance (Style)
-                          </button>
-                          {(config.yRange[0] > 0 || config.yRange[1] < 0) && (
-                              <button
-                                  onClick={() => {
-                                      setConfig(prev => ({ ...prev, breakYAxis: !prev.breakYAxis }));
-                                      setContextMenu(null);
-                                  }}
-                                  className="w-full px-3 py-1.5 text-left hover:bg-blue-50 hover:text-blue-600 flex items-center gap-2"
-                              >
-                                  <Sliders size={13} /> {config.breakYAxis ? 'Hide Broken Y-Axis Symbol' : 'Show Broken Y-Axis Symbol'}
-                              </button>
-                          )}
-                          {contextMenu.targetType === 'axis-label' && (
-                              <button
-                                  onClick={() => {
-                                      if (contextMenu.targetId === 'x') {
-                                          setConfig(prev => ({ ...prev, offsetXAxisLabelX: 0, offsetXAxisLabelY: 0 }));
-                                      } else if (contextMenu.targetId === 'y') {
-                                          setConfig(prev => ({ ...prev, offsetYAxisLabelX: 0, offsetYAxisLabelY: 0 }));
-                                      } else if (contextMenu.targetId === 'origin') {
-                                          setConfig(prev => ({ ...prev, originLabelOffset: { x: 0, y: 0 } }));
-                                      }
-                                      setContextMenu(null);
-                                  }}
-                                  className="w-full px-3 py-1.5 text-left hover:bg-gray-100 flex items-center gap-2"
-                              >
-                                  <RefreshCcw size={13} /> Reset Label Position
-                              </button>
-                          )}
-                          <button
-                              onClick={() => {
-                                  const newId = Date.now().toString();
-                                  setPoints(prev => [...prev, {
-                                      id: newId,
-                                      x: String(contextMenu.mathX),
-                                      y: String(contextMenu.mathY),
-                                      color: '#000000',
-                                      size: 4,
-                                      style: 'filled',
-                                      label: `(${contextMenu.mathX}, ${contextMenu.mathY})`,
-                                      visible: true
-                                  }]);
-                                  focusSidebarItem('data', `point-${newId}`);
-                                  setContextMenu(null);
-                              }}
-                              className="w-full px-3 py-1.5 text-left hover:bg-blue-50 hover:text-blue-600 flex items-center gap-2 border-t border-gray-100 mt-1 pt-1.5"
-                          >
-                              <Plus size={13} /> Add Point at ({contextMenu.mathX}, {contextMenu.mathY})
-                          </button>
-                      </>
-                  )}
-
-                  {contextMenu.targetType === 'canvas' && (
-                      <>
-                          <button
-                              onClick={() => {
-                                  const newId = Date.now().toString();
-                                  setPoints(prev => [...prev, {
-                                      id: newId,
-                                      x: String(contextMenu.mathX),
-                                      y: String(contextMenu.mathY),
-                                      color: '#000000',
-                                      size: 4,
-                                      style: 'filled',
-                                      label: `(${contextMenu.mathX}, ${contextMenu.mathY})`,
-                                      visible: true
-                                  }]);
-                                  focusSidebarItem('data', `point-${newId}`);
-                                  setContextMenu(null);
-                              }}
-                              className="w-full px-3 py-1.5 text-left hover:bg-blue-50 hover:text-blue-600 flex items-center gap-2"
-                          >
-                              <Plus size={13} /> Add Point at ({contextMenu.mathX}, {contextMenu.mathY})
-                          </button>
-                          <button
-                              onClick={() => {
-                                  addFunction('function');
-                                  setActiveTab('data');
-                                  setContextMenu(null);
-                              }}
-                              className="w-full px-3 py-1.5 text-left hover:bg-blue-50 hover:text-blue-600 flex items-center gap-2"
-                          >
-                              <Plus size={13} /> Add New Function f(x)
-                          </button>
-                          <button
-                              onClick={() => {
-                                  setActiveTab('window');
-                                  setContextMenu(null);
-                              }}
-                              className="w-full px-3 py-1.5 text-left hover:bg-gray-100 flex items-center gap-2"
-                          >
-                              <Sliders size={13} /> Edit Window & Axes Range
-                          </button>
-                          <button
-                              onClick={() => {
-                                  setActiveTab('style');
-                                  setContextMenu(null);
-                              }}
-                              className="w-full px-3 py-1.5 text-left hover:bg-gray-100 flex items-center gap-2"
-                          >
-                              <Palette size={13} /> Edit Grid & Style Settings
-                          </button>
-                      </>
-                  )}
-              </div>
-          )}
+              return (
+                  <GraphContextMenu
+                      x={contextMenu.x}
+                      y={contextMenu.y}
+                      title={title}
+                      subtitle={`(${contextMenu.mathX}, ${contextMenu.mathY})`}
+                      items={items}
+                      onClose={() => setContextMenu(null)}
+                  />
+              );
+          })()}
         </main>
       </div>
     </div>

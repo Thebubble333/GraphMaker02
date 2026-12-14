@@ -144,6 +144,7 @@ const NumberLine: React.FC = () => {
   const { onMouseDown, onMouseMove, onMouseUp } = useDragSystem(previewScale);
 
   const handleAxisLabelDragStart = (axis: 'x' | 'y', e: React.MouseEvent) => {
+      if (cropMode) return;
       const initialOffsets = {
           xx: config.offsetXAxisLabelX, xy: config.offsetXAxisLabelY,
           yx: config.offsetYAxisLabelX, yy: config.offsetYAxisLabelY
@@ -155,7 +156,16 @@ const NumberLine: React.FC = () => {
       }, undefined, 'axis-label');
   };
 
+  const handleOriginLabelDragStart = (e: React.MouseEvent) => {
+      if (cropMode) return;
+      const initOffset = config.originLabelOffset || { x: 0, y: 0 };
+      onMouseDown(e, initOffset, (dx, dy, init) => {
+          setConfig(prev => ({ ...prev, originLabelOffset: { x: init.x + dx, y: init.y + dy } }));
+      }, undefined, 'origin-label');
+  };
+
   const handleArrowDragStart = (axis: 'x' | 'y', side: 'positive' | 'negative', e: React.MouseEvent) => {
+      if (cropMode) return;
       const initRange = { x: config.xRange, y: config.yRange };
       
       onMouseDown(e, initRange, (dx, dy, init, ev) => {
@@ -164,6 +174,20 @@ const NumberLine: React.FC = () => {
               setWindowSettings(prev => ({ ...prev, ...updates }));
           }
       }, undefined, 'axis-resize');
+  };
+
+  const handleIntervalDragStart = (id: string, initialHeightOffset: number, e: React.MouseEvent) => {
+      if (cropMode) return;
+      onMouseDown(e, { initialHeightOffset }, (_dx, dy, init, ev) => {
+          if (!engine.scaleY) return;
+          const mathYDelta = -dy / engine.scaleY;
+          let nextOffset = init.initialHeightOffset + mathYDelta;
+          const snap = ev.shiftKey ? 0.5 : 0.1;
+          nextOffset = Math.round(nextOffset / snap) * snap;
+          setIntervals(prev => prev.map(item =>
+              item.id === id ? { ...item, heightOffset: Number(nextOffset.toFixed(2)) } : item
+          ));
+      }, undefined, 'interval-drag');
   };
 
   const handleGlobalMouseMove = (e: React.MouseEvent) => {
@@ -224,7 +248,8 @@ const NumberLine: React.FC = () => {
                 key={`int-grp-${int.id}`}
                 data-target-type="interval"
                 data-target-id={int.id}
-                style={{ cursor: 'context-menu' }}
+                onMouseDown={(e) => handleIntervalDragStart(int.id, int.heightOffset, e)}
+                style={{ cursor: cropMode ? 'crosshair' : 'ns-resize' }}
             >
                 {intChildren}
             </g>
@@ -268,8 +293,11 @@ const NumberLine: React.FC = () => {
       const svgEl = document.getElementById('graph-svg') as SVGSVGElement | null;
       if (!svgEl) return 0;
       const rect = svgEl.getBoundingClientRect();
-      const scaleX = engine.widthPixels / rect.width;
-      const svgX = (e.clientX - rect.left) * scaleX;
+      if (rect.width === 0) return 0;
+      const vb = svgEl.viewBox.baseVal;
+      const vbX = vb && vb.width > 0 ? vb.x : 0;
+      const vbW = vb && vb.width > 0 ? vb.width : engine.widthPixels;
+      const svgX = vbX + ((e.clientX - rect.left) / rect.width) * vbW;
       const [mx] = engine.screenToMath(svgX, 0);
       return mx;
   };
@@ -375,7 +403,15 @@ const NumberLine: React.FC = () => {
               items.push({
                   label: 'Reset Label Position',
                   icon: <RefreshCcw size={13} />,
-                  onClick: () => setConfig(prev => ({ ...prev, offsetXAxisLabelX: 0, offsetXAxisLabelY: 0 }))
+                  onClick: () => {
+                      if (contextMenu.targetId === 'origin') {
+                          setConfig(prev => ({ ...prev, originLabelOffset: { x: 0, y: 0 } }));
+                      } else if (contextMenu.targetId === 'y') {
+                          setConfig(prev => ({ ...prev, offsetYAxisLabelX: 0, offsetYAxisLabelY: 0 }));
+                      } else {
+                          setConfig(prev => ({ ...prev, offsetXAxisLabelX: 0, offsetXAxisLabelY: 0 }));
+                      }
+                  }
               });
           }
           items.push({
@@ -562,7 +598,8 @@ const NumberLine: React.FC = () => {
                   <g className="axis-labels-layer">
                       {engine.renderLabels(
                           (e) => handleAxisLabelDragStart('x', e),
-                          (e) => handleAxisLabelDragStart('y', e)
+                          (e) => handleAxisLabelDragStart('y', e),
+                          handleOriginLabelDragStart
                       )}
                   </g>
                   <g className="axis-layer">

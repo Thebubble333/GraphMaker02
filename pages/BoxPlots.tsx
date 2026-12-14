@@ -234,6 +234,7 @@ const BoxPlots: React.FC = () => {
   const { onMouseDown, onMouseMove, onMouseUp } = useDragSystem(previewScale);
 
   const handleBoxDragStart = (id: string, initialOffset: number, e: React.MouseEvent) => {
+      if (cropMode) return;
       e.stopPropagation();
       onMouseDown(e, { initialOffset }, (dx, dy, init) => {
           const mathYDelta = -(dy / engine.scaleY);
@@ -245,6 +246,7 @@ const BoxPlots: React.FC = () => {
   };
 
   const handleAxisLabelDragStart = (axis: 'x' | 'y', e: React.MouseEvent) => {
+      if (cropMode) return;
       const initialOffsets = {
           xx: config.offsetXAxisLabelX, xy: config.offsetXAxisLabelY,
           yx: config.offsetYAxisLabelX, yy: config.offsetYAxisLabelY
@@ -256,7 +258,16 @@ const BoxPlots: React.FC = () => {
       }, undefined, 'axis-label');
   };
 
+  const handleOriginLabelDragStart = (e: React.MouseEvent) => {
+      if (cropMode) return;
+      const initOffset = config.originLabelOffset || { x: 0, y: 0 };
+      onMouseDown(e, initOffset, (dx, dy, init) => {
+          setConfig(prev => ({ ...prev, originLabelOffset: { x: init.x + dx, y: init.y + dy } }));
+      }, undefined, 'origin-label');
+  };
+
   const handleArrowDragStart = (axis: 'x' | 'y', side: 'positive' | 'negative', e: React.MouseEvent) => {
+      if (cropMode) return;
       const initRange = { x: config.xRange, y: config.yRange };
       
       onMouseDown(e, initRange, (dx, dy, init, ev) => {
@@ -287,11 +298,18 @@ const BoxPlots: React.FC = () => {
       let mathY = 0;
       if (svg) {
           const rect = svg.getBoundingClientRect();
-          const px = (e.clientX - rect.left) / previewScale;
-          const py = (e.clientY - rect.top) / previewScale;
-          const [mx, my] = engine.screenToMath(px, py);
-          mathX = Math.round(mx * 10) / 10;
-          mathY = Math.max(0.5, Math.round(my * 2) / 2);
+          if (rect.width > 0 && rect.height > 0) {
+              const vb = svg.viewBox.baseVal;
+              const vbX = vb && vb.width > 0 ? vb.x : 0;
+              const vbY = vb && vb.height > 0 ? vb.y : 0;
+              const vbW = vb && vb.width > 0 ? vb.width : engine.widthPixels;
+              const vbH = vb && vb.height > 0 ? vb.height : engine.heightPixels;
+              const px = vbX + ((e.clientX - rect.left) / rect.width) * vbW;
+              const py = vbY + ((e.clientY - rect.top) / rect.height) * vbH;
+              const [mx, my] = engine.screenToMath(px, py);
+              mathX = Math.round(mx * 10) / 10;
+              mathY = Math.max(0.5, Math.round(my * 2) / 2);
+          }
       }
 
       let el = e.target as Element | null;
@@ -374,6 +392,7 @@ const BoxPlots: React.FC = () => {
             key="grid-top-handle"
             className="cursor-ns-resize"
             onMouseDown={(e) => {
+                if (cropMode) return;
                 e.stopPropagation();
                 onMouseDown(e, gridTopY, (dx, dy, init) => {
                     const newY = init - dy / engine.scaleY;
@@ -605,8 +624,10 @@ const BoxPlots: React.FC = () => {
       }
 
       if (contextMenu.targetType === 'axis-label') {
+          const isOrigin = contextMenu.targetId === 'origin';
+          const isY = contextMenu.targetId === 'y';
           return {
-              header: 'Axis Label',
+              header: isOrigin ? 'Origin Label' : isY ? 'Y-Axis Label' : 'X-Axis Label',
               items: [
                   {
                       label: 'Edit Axis Label Text',
@@ -617,7 +638,11 @@ const BoxPlots: React.FC = () => {
                   {
                       label: 'Reset Label Position',
                       icon: <RotateCcw size={14} />,
-                      onClick: () => setConfig(prev => ({ ...prev, offsetXAxisLabelX: 0, offsetXAxisLabelY: 0 }))
+                      onClick: () => {
+                          if (isOrigin) setConfig(prev => ({ ...prev, originLabelOffset: { x: 0, y: 0 } }));
+                          else if (isY) setConfig(prev => ({ ...prev, offsetYAxisLabelX: 0, offsetYAxisLabelY: 0 }));
+                          else setConfig(prev => ({ ...prev, offsetXAxisLabelX: 0, offsetXAxisLabelY: 0 }));
+                      }
                   }
               ]
           };
@@ -941,7 +966,8 @@ const BoxPlots: React.FC = () => {
                   <g className="axis-labels-layer">
                       {engine.renderLabels(
                           (e) => handleAxisLabelDragStart('x', e),
-                          (e) => handleAxisLabelDragStart('y', e)
+                          (e) => handleAxisLabelDragStart('y', e),
+                          handleOriginLabelDragStart
                       )}
                   </g>
                   <g className="axis-layer">

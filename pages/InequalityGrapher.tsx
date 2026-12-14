@@ -183,6 +183,7 @@ const InequalityGrapher: React.FC = () => {
 
   // 1. Axis Label Drag
   const handleAxisLabelDragStart = (axis: 'x' | 'y', e: React.MouseEvent) => {
+      if (cropMode) return;
       const initialOffsets = {
           xx: config.offsetXAxisLabelX, xy: config.offsetXAxisLabelY,
           yx: config.offsetYAxisLabelX, yy: config.offsetYAxisLabelY
@@ -196,6 +197,7 @@ const InequalityGrapher: React.FC = () => {
 
   // 2. Axis Resize Drag
   const handleArrowDragStart = (axis: 'x' | 'y', side: 'positive' | 'negative', e: React.MouseEvent) => {
+      if (cropMode) return;
       const initRange = { x: config.xRange, y: config.yRange };
       
       onMouseDown(e, initRange, (dx, dy, init, ev) => {
@@ -215,6 +217,18 @@ const InequalityGrapher: React.FC = () => {
             setVertices(prev => prev.map(pt => pt.id === id ? { ...pt, customLabelOffset: { x: init.x + dx, y: init.y + dy } } : pt));
           }, undefined, 'vertex-label');
       }
+  };
+
+  // 4. Origin Label Drag
+  const handleOriginLabelDragStart = (e: React.MouseEvent) => {
+      if (cropMode) return;
+      const initOffset = config.originLabelOffset || { x: 0, y: 0 };
+      onMouseDown(e, initOffset, (dx, dy, init) => {
+          setConfig(prev => ({
+              ...prev,
+              originLabelOffset: { x: init.x + dx, y: init.y + dy }
+          }));
+      }, undefined, 'origin-label');
   };
 
   const handleGlobalMouseMove = (e: React.MouseEvent) => {
@@ -332,10 +346,14 @@ const InequalityGrapher: React.FC = () => {
       const svgEl = document.getElementById('graph-svg') as SVGSVGElement | null;
       if (!svgEl) return { x: 0, y: 0 };
       const rect = svgEl.getBoundingClientRect();
-      const scaleX = engine.widthPixels / rect.width;
-      const scaleY = engine.heightPixels / rect.height;
-      const svgX = (e.clientX - rect.left) * scaleX;
-      const svgY = (e.clientY - rect.top) * scaleY;
+      if (rect.width === 0 || rect.height === 0) return { x: 0, y: 0 };
+      const vb = svgEl.viewBox.baseVal;
+      const vbX = vb && vb.width > 0 ? vb.x : 0;
+      const vbY = vb && vb.height > 0 ? vb.y : 0;
+      const vbW = vb && vb.width > 0 ? vb.width : engine.widthPixels;
+      const vbH = vb && vb.height > 0 ? vb.height : engine.heightPixels;
+      const svgX = vbX + ((e.clientX - rect.left) / rect.width) * vbW;
+      const svgY = vbY + ((e.clientY - rect.top) / rect.height) * vbH;
       const [mx, my] = engine.screenToMath(svgX, svgY);
       return { x: mx, y: my };
   };
@@ -644,7 +662,8 @@ const InequalityGrapher: React.FC = () => {
                   <g className="axis-labels-layer">
                       {engine.renderLabels(
                           (e) => handleAxisLabelDragStart('x', e),
-                          (e) => handleAxisLabelDragStart('y', e)
+                          (e) => handleAxisLabelDragStart('y', e),
+                          handleOriginLabelDragStart
                       )}
                   </g>
                   <g className="axis-layer">

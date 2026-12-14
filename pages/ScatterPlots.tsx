@@ -100,7 +100,7 @@ const ScatterPlots: React.FC = () => {
   const [viewStates, setViewStates] = useState<Record<string, ViewState>>({});
 
   const [activeTab, setActiveTab] = useState<'data' | 'window' | 'style'>('data');
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; title?: string; items: ContextMenuItem[] } | null>(null);
 
   const currentSnapshot = useMemo<ScatterPlotsSavedState>(() => ({
       config, dimCm, isFixedSize, windowSettings, rawData, showRegression, viewMode, studentMode
@@ -327,6 +327,7 @@ const ScatterPlots: React.FC = () => {
   const { onMouseDown, onMouseMove, onMouseUp } = useDragSystem(previewScale);
 
   const handleAxisLabelDragStart = (axis: 'x' | 'y', e: React.MouseEvent) => {
+      if (cropMode) return;
       const initialOffsets = {
           xx: config.offsetXAxisLabelX, xy: config.offsetXAxisLabelY,
           yx: config.offsetYAxisLabelX, yy: config.offsetYAxisLabelY
@@ -338,7 +339,16 @@ const ScatterPlots: React.FC = () => {
       });
   };
 
+  const handleOriginLabelDragStart = (e: React.MouseEvent) => {
+      if (cropMode) return;
+      const initOffset = config.originLabelOffset || { x: 0, y: 0 };
+      onMouseDown(e, initOffset, (dx, dy, init) => {
+          setConfig(prev => ({ ...prev, originLabelOffset: { x: init.x + dx, y: init.y + dy } }));
+      }, undefined, 'origin-label');
+  };
+
   const handleArrowDragStart = (axis: 'x' | 'y', side: 'positive' | 'negative', e: React.MouseEvent) => {
+      if (cropMode) return;
       const initRange = { x: config.xRange, y: config.yRange };
       onMouseDown(e, initRange, (dx, dy, init, ev) => {
           const updates = calculateAxisResize(axis, dx, dy, engine.scaleX, engine.scaleY, init, side, ev.shiftKey);
@@ -391,12 +401,14 @@ const ScatterPlots: React.FC = () => {
       }
 
       const items: ContextMenuItem[] = [];
+      let title = viewMode === 'residual' ? 'Residual Plot Canvas' : 'Scatter Plot Canvas';
 
       if (targetType === 'point' && targetId) {
           const ptIdx = parseInt(targetId.replace('pt-', ''), 10);
           const pt = points.find(p => p.id === targetId);
+          title = pt ? `Data Point (${pt.x}, ${Number(pt.y).toFixed(2)})` : `Data Point #${ptIdx + 1}`;
           items.push(
-              { label: `Edit Data Point (${pt ? `${pt.x}, ${pt.y.toFixed(2)}` : `#${ptIdx + 1}`})`, onClick: () => focusSidebarElement('data', 'raw-data-card') },
+              { label: `Edit Data Point (${pt ? `${pt.x}, ${Number(pt.y).toFixed(2)}` : `#${ptIdx + 1}`})`, onClick: () => focusSidebarElement('data', 'raw-data-card') },
               {
                   label: 'Delete Point from Data',
                   danger: true,
@@ -410,6 +422,7 @@ const ScatterPlots: React.FC = () => {
               }
           );
       } else if (targetType === 'function') {
+          title = viewMode === 'residual' ? 'Zero Residual Line' : 'Line of Best Fit';
           items.push(
               { label: 'Locate Regression / Analysis Options', onClick: () => focusSidebarElement('data', 'regression-options-card') },
               ...(viewMode === 'scatter' ? [{
@@ -422,19 +435,23 @@ const ScatterPlots: React.FC = () => {
               }
           );
       } else if (targetType === 'axis-label') {
-          const axis = (targetId || 'x').toUpperCase();
+          const isOrigin = targetId === 'origin';
+          const axisLabelName = isOrigin ? 'Origin' : `${(targetId || 'x').toUpperCase()}-Axis`;
+          title = `${axisLabelName} Label`;
           items.push(
-              { label: `Edit ${axis}-Axis Label`, onClick: () => focusSidebarElement('style') },
+              { label: `Edit ${axisLabelName} Label`, onClick: () => focusSidebarElement('style') },
               {
-                  label: `Reset ${axis}-Axis Label Offset`,
+                  label: `Reset ${axisLabelName} Label Position`,
                   onClick: () => {
                       recordNow();
-                      if (targetId === 'x') setConfig(p => ({ ...p, offsetXAxisLabelX: 0, offsetXAxisLabelY: 0 }));
+                      if (isOrigin) setConfig(p => ({ ...p, originLabelOffset: { x: 0, y: 0 } }));
+                      else if (targetId === 'x') setConfig(p => ({ ...p, offsetXAxisLabelX: 0, offsetXAxisLabelY: 0 }));
                       else setConfig(p => ({ ...p, offsetYAxisLabelX: 0, offsetYAxisLabelY: 0 }));
                   }
               }
           );
       } else if (targetType === 'axis') {
+          title = targetId === 'y' ? 'Y-Axis' : 'X-Axis';
           items.push(
               { label: 'Configure Axis Window & Steps', onClick: () => focusSidebarElement('window') },
               { label: 'Configure Axis Appearance', onClick: () => focusSidebarElement('style') }
@@ -457,7 +474,7 @@ const ScatterPlots: React.FC = () => {
           );
       }
 
-      setContextMenu({ x: e.clientX, y: e.clientY, items });
+      setContextMenu({ x: e.clientX, y: e.clientY, title, items });
   };
 
   return (
@@ -602,7 +619,8 @@ const ScatterPlots: React.FC = () => {
                   <g className="axis-labels-layer">
                       {engine.renderLabels(
                           (e) => handleAxisLabelDragStart('x', e),
-                          (e) => handleAxisLabelDragStart('y', e)
+                          (e) => handleAxisLabelDragStart('y', e),
+                          handleOriginLabelDragStart
                       )}
                   </g>
                   <g className="axis-layer">
@@ -640,6 +658,7 @@ const ScatterPlots: React.FC = () => {
               <GraphContextMenu
                   x={contextMenu.x}
                   y={contextMenu.y}
+                  title={contextMenu.title}
                   items={contextMenu.items}
                   onClose={() => setContextMenu(null)}
               />
