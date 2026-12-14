@@ -2,7 +2,7 @@
 import React from 'react';
 import { Page } from '../types';
 import { 
-    Activity, PenTool, Hash, BarChart2, GitMerge, Shapes, Home, LayoutTemplate, ScatterChart, CircleDot, PieChart, Layers, Wrench, Type, Radical, Square, FileCode
+    Activity, PenTool, Hash, BarChart2, GitMerge, Shapes, Home, LayoutTemplate, ScatterChart, CircleDot, PieChart, Layers, Wrench, Type, Radical, Square, FileCode, Compass
 } from 'lucide-react';
 
 export interface NavItem {
@@ -164,6 +164,25 @@ export const NAV_GROUPS = [
                 icon: <Square size={18} />,
                 description: "Create fill-in-the-blank equations, matrices, and amortization tables.",
                 colorClass: "bg-slate-50 text-slate-600"
+            }
+        ]
+    },
+    {
+        title: "Drafting & Testing",
+        items: [
+            {
+                page: Page.NormalDistributions,
+                label: "Normal Distributions",
+                icon: <Activity size={18} />,
+                description: "In testing — bell curves with 68–95–99.7% rule bands, probability shading, and Type I / II hypothesis test errors.",
+                colorClass: "bg-amber-50 text-amber-700"
+            },
+            {
+                page: Page.UnitCircle,
+                label: "Unit Circle",
+                icon: <Compass size={18} />,
+                description: "In testing — customizable unit circles with ASTC/CAST quadrants, exact surds, reference triangles, projections, and spiral arcs.",
+                colorClass: "bg-amber-50 text-amber-700"
             }
         ]
     },

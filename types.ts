@@ -32,7 +32,9 @@ export enum Page {
   BracketTuning = 'Bracket Tester',
   ExportTest = 'Image Export Test',
   NetworkGrapher = 'Network Grapher',
-  VennDiagrams = 'Venn Diagrams'
+  VennDiagrams = 'Venn Diagrams',
+  NormalDistributions = 'Normal Distributions',
+  UnitCircle = 'Unit Circle'
 }
 
 export interface GraphConfig {

@@ -20,6 +20,8 @@ import FrequencyTables from './pages/FrequencyTables';
 import DotPlots from './pages/DotPlots';
 import NetworkGrapher from './pages/NetworkGrapher';
 import VennDiagrams from './pages/VennDiagrams';
+import NormalDistributions from './pages/NormalDistributions';
+import UnitCircle from './pages/UnitCircle';
 import Calibration from './pages/developer/Calibration';
 import TextCalibration from './pages/developer/TextCalibration';
 import SurdTuningPage from './pages/developer/SurdTuningPage';
@@ -87,6 +89,10 @@ const App: React.FC = () => {
         return <NetworkGrapher />;
       case Page.VennDiagrams:
         return <VennDiagrams />;
+      case Page.NormalDistributions:
+        return <NormalDistributions />;
+      case Page.UnitCircle:
+        return <UnitCircle />;
       case Page.DeveloperCalibration:
         return <Calibration />;
       case Page.TextCalibration:
