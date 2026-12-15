@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { 
-  ZoomIn, ZoomOut, Check, Image, Copy, Crop, FileCode, Move, Maximize, Scan, Undo2, Redo2, Download, Upload 
-, Trash2, RotateCcw , Expand } from "lucide-react";
+  ZoomIn, ZoomOut, Check, Image, Copy, Crop, FileCode, Move, Maximize, Scan, Undo2, Redo2, Download, Upload, Link2, Trash2, RotateCcw, Expand
+} from "lucide-react";
+import { buildActiveToolShareUrl } from '../utils/ai/urlState';
 
 interface GraphToolbarProps {
   previewScale?: number;
@@ -28,6 +29,7 @@ interface GraphToolbarProps {
   onImportData?: (file: File) => void;
   onExportState?: () => void;
   onImportState?: (file: File) => void;
+  onCopyShareLink?: () => void;
   onClearAll?: () => void;
   onDefaultSettings?: () => void;
   onResetDefaultSettings?: () => void;
@@ -44,13 +46,41 @@ export const GraphToolbar: React.FC<GraphToolbarProps> = ({
   exportDpi = 300, onDpiChange,
   onUndo, onRedo, canUndo, canRedo,
   onExportData, onImportData, onExportState, onImportState,
+  onCopyShareLink,
   onClearAll, onDefaultSettings, onResetDefaultSettings
 }) => {
+  const [linkCopied, setLinkCopied] = useState(false);
   const effectiveExportData = onExportData || onExportState;
   const effectiveImportData = onImportData || onImportState;
   const effectiveDefaultSettings = onDefaultSettings || onResetDefaultSettings;
+  const showShareLink = Boolean(effectiveExportData || onCopyShareLink);
   const showZoomControls = previewScale !== undefined && setPreviewScale !== undefined;
   const showCropControls = cropMode !== undefined && setCropMode !== undefined && onResetView !== undefined && onAutoCrop !== undefined;
+
+  const handleCopyShareLink = async () => {
+    if (onCopyShareLink) {
+      onCopyShareLink();
+      setLinkCopied(true);
+      setTimeout(() => setLinkCopied(false), 2000);
+      return;
+    }
+    const shareUrl = buildActiveToolShareUrl();
+    if (!shareUrl) return;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = shareUrl;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    setLinkCopied(true);
+    setTimeout(() => setLinkCopied(false), 2000);
+  };
 
   return (
     <div className="flex items-center flex-wrap gap-1.5">
@@ -95,6 +125,15 @@ export const GraphToolbar: React.FC<GraphToolbarProps> = ({
                 <Upload className="w-3.5 h-3.5" />
               </button>
             </div>
+          )}
+          {showShareLink && (
+            <button
+              onClick={handleCopyShareLink}
+              className={`p-1 rounded transition-all ${linkCopied ? 'bg-white text-green-600 shadow-xs' : 'hover:bg-white hover:shadow-xs text-gray-700'}`}
+              title={linkCopied ? 'Shareable Link Copied!' : 'Copy Shareable Link (for another browser or AI)'}
+            >
+              {linkCopied ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
+            </button>
           )}
         </div>
       )}

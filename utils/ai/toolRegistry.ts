@@ -136,9 +136,38 @@ export const AI_TOOLS: AIToolSpec[] = [
               x: { type: ['number', 'string'], description: 'Number or math expression e.g. "pi/2", "sqrt(2)"' },
               y: { type: ['number', 'string'], description: 'Number or math expression e.g. "0", "3/2"' },
               label: { type: 'string' },
+              showLabel: { type: 'boolean' },
+              customLabelOffset: {
+                type: 'object',
+                additionalProperties: false,
+                properties: { x: { type: 'number' }, y: { type: 'number' } }
+              },
               color: { type: 'string' },
-              style: { type: 'string', enum: ['filled', 'hollow'] },
+              style: { type: 'string', enum: ['filled', 'hollow', 'none'], description: '"filled", "hollow", or "none" for a standalone label with no dot.' },
               size: { type: 'number' },
+              visible: { type: 'boolean' }
+            }
+          }
+        },
+        arrows: {
+          type: 'array',
+          description: 'Optional annotation arrows between labels, points, or coordinates.',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['startX', 'startY', 'endX', 'endY'],
+            properties: {
+              id: { type: 'string' },
+              startX: { type: ['number', 'string'] },
+              startY: { type: ['number', 'string'] },
+              endX: { type: ['number', 'string'] },
+              endY: { type: ['number', 'string'] },
+              color: { type: 'string' },
+              strokeWidth: { type: 'number' },
+              lineType: { type: 'string', enum: ['solid', 'dashed', 'dotted'] },
+              headStyle: { type: 'string', enum: ['end', 'both', 'none'] },
+              headSize: { type: 'number' },
+              curve: { type: 'number' },
               visible: { type: 'boolean' }
             }
           }
@@ -1006,7 +1035,7 @@ function niceStep(span: number): number {
  * Syncs windowSettings <-> config ranges so pages whose useEffect reads windowSettings
  * respect AI-provided config.xRange / config.yRange / majorStep / subdivisions.
  */
-function syncWindowAndConfig(merged: Record<string, any>, rawPayload: Record<string, any>) {
+export function syncWindowAndConfig(merged: Record<string, any>, rawPayload: Record<string, any>) {
   const cfg = merged.config ? { ...merged.config } : undefined;
   const ws = merged.windowSettings ? { ...merged.windowSettings } : undefined;
 
@@ -1119,7 +1148,8 @@ export function normalizeToolPayload(
             lineType: f.lineType || 'solid',
             domain: Array.isArray(f.domain) && f.domain.length === 2 ? [String(f.domain[0]), String(f.domain[1])] : ['', ''],
             domainInclusive: Array.isArray(f.domainInclusive) && f.domainInclusive.length === 2 ? f.domainInclusive : [true, true],
-            isCollapsed: false,
+            isCollapsed: Boolean(f.isCollapsed),
+            locked: f.locked,
             plotterType: f.plotterType || 'experimental'
           };
         });
@@ -1133,7 +1163,25 @@ export function normalizeToolPayload(
           size: p.size ?? 4,
           style: p.style || 'filled',
           label: p.label ?? '',
+          showLabel: p.showLabel ?? true,
+          customLabelOffset: p.customLabelOffset || { x: 0, y: 0 },
           visible: p.visible ?? true
+        }));
+      }
+      if (Array.isArray(rawPayload.arrows)) {
+        merged.arrows = rawPayload.arrows.map((a: any, idx: number) => ({
+          id: a.id || `arr-${idx + 1}`,
+          startX: a.startX ?? 0,
+          startY: a.startY ?? 0,
+          endX: a.endX ?? 1,
+          endY: a.endY ?? 1,
+          color: a.color || '#000000',
+          strokeWidth: a.strokeWidth ?? 1.5,
+          lineType: a.lineType || 'solid',
+          headStyle: a.headStyle || 'end',
+          headSize: a.headSize ?? 8,
+          curve: a.curve ?? 0,
+          visible: a.visible ?? true
         }));
       }
       if (Array.isArray(rawPayload.verticalLines)) {

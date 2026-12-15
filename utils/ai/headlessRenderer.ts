@@ -27,6 +27,7 @@ import { TexEngine } from '../textRenderer';
 import {
   renderFunctionPlots,
   renderPoints,
+  renderArrows,
   renderVerticalLines,
   renderIntegrals,
   renderInequalities,
@@ -213,6 +214,7 @@ export function renderToolHeadlessSVG(
           React.createElement('g', { className: 'axis-layer' }, engine.renderAxes()),
           React.createElement('g', { className: 'vlines-layer', clipPath: 'url(#graph-clip)' }, renderVerticalLines(engine, st.verticalLines || [], scope)),
           React.createElement('g', { className: 'functions-layer', clipPath: 'url(#graph-clip)' }, renderFunctionPlots(engine, st.functions || [], scope)),
+          React.createElement('g', { className: 'arrows-layer' }, renderArrows(engine, st.arrows || [], scope)),
           React.createElement('g', { className: 'points-layer' }, renderPoints(engine, st.points || [], scope))
         ),
         vb.viewBox

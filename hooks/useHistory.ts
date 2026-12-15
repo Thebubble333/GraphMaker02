@@ -1,5 +1,10 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { AI_HYDRATE_EVENT, consumeAIHydration, mergeLiveAIHydration } from '../utils/ai/urlState';
+import {
+    AI_HYDRATE_EVENT,
+    consumeAIHydration,
+    mergeLiveAIHydration,
+    registerActiveToolState
+} from '../utils/ai/urlState';
 
 export interface HistoryConfig<T> {
     appId: string;
@@ -30,6 +35,15 @@ export function useHistory<T>(
     const lastSavedState = useRef<string | null>(initialSerialized.current);
     const isRestoring = useRef(false);
     const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    // Expose live & default state to the shared toolbar Share Link button
+    useEffect(() => {
+        return registerActiveToolState(
+            appId,
+            () => stateRef.current,
+            () => JSON.parse(initialSerialized.current)
+        );
+    }, [appId]);
 
     // Initial load: prioritize AI URL/bridge hydration if active, otherwise fall back to localStorage
     useEffect(() => {
