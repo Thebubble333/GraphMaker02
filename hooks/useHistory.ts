@@ -2,9 +2,15 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import {
     AI_HYDRATE_EVENT,
     consumeAIHydration,
+    HydrationMode,
     mergeLiveAIHydration,
     registerActiveToolState
 } from '../utils/ai/urlState';
+import {
+    buildProjectJsonContent,
+    buildProjectTxtContent,
+    importProjectFromFile
+} from '../utils/projectTransfer';
 
 export interface HistoryConfig<T> {
     appId: string;
@@ -36,16 +42,17 @@ export function useHistory<T>(
     const isRestoring = useRef(false);
     const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    // Expose live & default state to the shared toolbar Share Link button
+    // Expose live & default state to the shared toolbar Share / Export controls
     useEffect(() => {
         return registerActiveToolState(
             appId,
             () => stateRef.current,
-            () => JSON.parse(initialSerialized.current)
+            () => JSON.parse(initialSerialized.current),
+            version
         );
-    }, [appId]);
+    }, [appId, version]);
 
-    // Initial load: prioritize AI URL/bridge hydration if active, otherwise fall back to localStorage
+    // Initial load: prioritize AI URL/bridge or cross-tool import hydration if active, otherwise fall back to localStorage
     useEffect(() => {
         const aiHydrated = consumeAIHydration<T>(appId, stateRef.current);
         if (aiHydrated !== null) {
@@ -56,6 +63,13 @@ export function useHistory<T>(
 
             isRestoring.current = true;
             onRestoreRef.current(aiHydrated);
+            try {
+                localStorage.setItem(`ais_state_${appId}`, JSON.stringify({
+                    app: appId,
+                    version: version,
+                    data: aiHydrated
+                }));
+            } catch {}
             setTimeout(() => { isRestoring.current = false; }, 120);
             return;
         }
@@ -86,25 +100,45 @@ export function useHistory<T>(
         lastSavedState.current = initStr;
     }, [appId, version]);
 
-    // Live AI hydration listener when window.GraphMakerAI.openTool targets an already-mounted tool
+    // Live hydration listener when importing a project file/link or calling window.GraphMakerAI.openTool on an already-mounted tool
     useEffect(() => {
         const handleAIHydrate = (event: Event) => {
             const detail = (event as CustomEvent).detail;
             if (!detail || detail.appId !== appId || !detail.payload) return;
-            const merged = mergeLiveAIHydration<T>(appId, detail.payload, JSON.parse(initialSerialized.current));
+            const mode: HydrationMode = detail.mode || 'ai';
+            const merged = mergeLiveAIHydration<T>(
+                appId,
+                detail.payload,
+                JSON.parse(initialSerialized.current),
+                mode
+            );
             if (merged !== null) {
+                const prevStr = JSON.stringify(stateRef.current);
                 const stateStr = JSON.stringify(merged);
-                setHistory([stateStr]);
-                setCurrentIndex(0);
+                if (debounceTimer.current) clearTimeout(debounceTimer.current);
+                if (prevStr !== stateStr) {
+                    setHistory([prevStr, stateStr]);
+                    setCurrentIndex(1);
+                } else {
+                    setHistory([stateStr]);
+                    setCurrentIndex(0);
+                }
                 lastSavedState.current = stateStr;
                 isRestoring.current = true;
                 onRestoreRef.current(merged);
+                try {
+                    localStorage.setItem(`ais_state_${appId}`, JSON.stringify({
+                        app: appId,
+                        version: version,
+                        data: merged
+                    }));
+                } catch {}
                 setTimeout(() => { isRestoring.current = false; }, 120);
             }
         };
         window.addEventListener(AI_HYDRATE_EVENT, handleAIHydrate);
         return () => window.removeEventListener(AI_HYDRATE_EVENT, handleAIHydrate);
-    }, [appId]);
+    }, [appId, version]);
 
     const takeSnapshot = useCallback(() => {
         if (isRestoring.current) return;
@@ -271,14 +305,13 @@ export function useHistory<T>(
 
     const exportToFile = useCallback((filename?: string) => {
         forceSnapshot();
-        const finalName = typeof filename === 'string' && filename ? filename : `${appId}_export.json`;
-        
-        const exportData = {
-            app: appId,
-            version: version,
-            data: stateRef.current
-        };
-        const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: "application/json" });
+        const isTxt = typeof filename === 'string' && filename.toLowerCase().endsWith('.txt');
+        const built = isTxt
+            ? buildProjectTxtContent(appId, version, stateRef.current)
+            : buildProjectJsonContent(appId, version, stateRef.current, filename);
+        const finalName = isTxt && filename ? filename : built.filename;
+        const mimeType = isTxt ? 'text/plain;charset=utf-8' : 'application/json;charset=utf-8';
+        const blob = new Blob([built.content], { type: mimeType });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -290,30 +323,27 @@ export function useHistory<T>(
     }, [appId, version, forceSnapshot]);
 
     const importFromFile = useCallback((file: File) => {
-        const reader = new FileReader();
-        reader.onload = (e) => {
-            try {
-                const parsed = JSON.parse(e.target?.result as string);
-                if (!parsed || (parsed.app && parsed.app !== appId)) {
-                    console.warn(`Invalid file: expected ${appId} export.`);
-                    return;
-                }
-                const payload = parsed.data !== undefined ? parsed.data : parsed;
-                isRestoring.current = true;
-                if (debounceTimer.current) clearTimeout(debounceTimer.current);
-
-                onRestore(payload);
-                
-                setTimeout(() => {
-                    isRestoring.current = false;
-                    forceSnapshot();
-                }, 100);
-            } catch (err) {
-                console.error("Failed to parse import file.", err);
+        importProjectFromFile(file, appId).then((res) => {
+            if (res.ok) {
+                const label = res.toolName || appId;
+                window.dispatchEvent(new CustomEvent('graphmaker-transfer-toast', {
+                    detail: {
+                        type: 'success',
+                        message: res.switchedTool
+                            ? `Opened ${label} project from ${file.name}`
+                            : `Loaded ${label} project from ${file.name}`
+                    }
+                }));
+            } else {
+                window.dispatchEvent(new CustomEvent('graphmaker-transfer-toast', {
+                    detail: {
+                        type: 'error',
+                        message: res.error || 'Could not import project file.'
+                    }
+                }));
             }
-        };
-        reader.readAsText(file);
-    }, [appId, onRestore, forceSnapshot]);
+        });
+    }, [appId]);
 
     const resetToDefaultSettings = useCallback(() => {
         try {

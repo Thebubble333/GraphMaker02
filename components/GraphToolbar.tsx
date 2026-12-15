@@ -2,7 +2,12 @@ import React, { useState } from 'react';
 import { 
   ZoomIn, ZoomOut, Check, Image, Copy, Crop, FileCode, Move, Maximize, Scan, Undo2, Redo2, Download, Upload, Link2, Trash2, RotateCcw, Expand
 } from "lucide-react";
-import { buildActiveToolShareUrl } from '../utils/ai/urlState';
+import { ShareExportModal } from './ShareExportModal';
+import {
+  exportActiveToolProject,
+  getActiveToolProjectSizeEstimate,
+  notifyProjectTransfer
+} from '../utils/projectTransfer';
 
 interface GraphToolbarProps {
   previewScale?: number;
@@ -50,6 +55,7 @@ export const GraphToolbar: React.FC<GraphToolbarProps> = ({
   onClearAll, onDefaultSettings, onResetDefaultSettings
 }) => {
   const [linkCopied, setLinkCopied] = useState(false);
+  const [showShareModal, setShowShareModal] = useState(false);
   const effectiveExportData = onExportData || onExportState;
   const effectiveImportData = onImportData || onImportState;
   const effectiveDefaultSettings = onDefaultSettings || onResetDefaultSettings;
@@ -57,29 +63,26 @@ export const GraphToolbar: React.FC<GraphToolbarProps> = ({
   const showZoomControls = previewScale !== undefined && setPreviewScale !== undefined;
   const showCropControls = cropMode !== undefined && setCropMode !== undefined && onResetView !== undefined && onAutoCrop !== undefined;
 
-  const handleCopyShareLink = async () => {
+  const handleShareClick = () => {
     if (onCopyShareLink) {
       onCopyShareLink();
       setLinkCopied(true);
       setTimeout(() => setLinkCopied(false), 2000);
       return;
     }
-    const shareUrl = buildActiveToolShareUrl();
-    if (!shareUrl) return;
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-    } catch {
-      const ta = document.createElement('textarea');
-      ta.value = shareUrl;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
+    setShowShareModal(true);
+  };
+
+  const handleQuickDownloadTxt = () => {
+    const sizeInfo = getActiveToolProjectSizeEstimate();
+    if (exportActiveToolProject('txt')) {
+      notifyProjectTransfer({
+        type: 'success',
+        message: `Downloaded ${sizeInfo?.toolSlug || 'graph'}-project.txt`
+      });
+      return;
     }
-    setLinkCopied(true);
-    setTimeout(() => setLinkCopied(false), 2000);
+    effectiveExportData?.();
   };
 
   return (
@@ -109,34 +112,40 @@ export const GraphToolbar: React.FC<GraphToolbarProps> = ({
             </button>
           )}
           {effectiveExportData && (
-            <button onClick={effectiveExportData} className="p-1 hover:bg-white hover:shadow-xs rounded transition-all text-gray-700" title="Save Project to File">
+            <button onClick={handleQuickDownloadTxt} className="p-1 hover:bg-white hover:shadow-xs rounded transition-all text-gray-700" title="Download Project File (.txt)">
               <Download className="w-3.5 h-3.5" />
             </button>
           )}
           {effectiveImportData && (
             <div className="relative">
-              <input type="file" accept=".json" onChange={(e) => {
+              <input type="file" accept=".txt,.json,text/plain,application/json" onChange={(e) => {
                 if (e.target.files && e.target.files.length > 0) {
                   effectiveImportData(e.target.files[0] as any);
                   e.target.value = '';
                 }
-              }} className="absolute inset-0 opacity-0 cursor-pointer w-full h-full" title="Load Project from File" />
-              <button className="p-1 hover:bg-white hover:shadow-xs rounded transition-all text-gray-700" title="Load Project from File">
+              }} className="absolute inset-0 opacity-0 cursor-pointer w-full h-full" title="Upload Project File (.txt or .json)" />
+              <button className="p-1 hover:bg-white hover:shadow-xs rounded transition-all text-gray-700" title="Upload Project File (.txt or .json)">
                 <Upload className="w-3.5 h-3.5" />
               </button>
             </div>
           )}
           {showShareLink && (
             <button
-              onClick={handleCopyShareLink}
+              onClick={handleShareClick}
               className={`p-1 rounded transition-all ${linkCopied ? 'bg-white text-green-600 shadow-xs' : 'hover:bg-white hover:shadow-xs text-gray-700'}`}
-              title={linkCopied ? 'Shareable Link Copied!' : 'Copy Shareable Link (for another browser or AI)'}
+              title={linkCopied ? 'Shareable Link Copied!' : 'Share Compact Link or Export File (.txt / .json)'}
             >
               {linkCopied ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
             </button>
           )}
         </div>
       )}
+
+      <ShareExportModal
+        isOpen={showShareModal}
+        onClose={() => setShowShareModal(false)}
+        fallbackExportJson={effectiveExportData}
+      />
 
       {/* Zoom Controls */}
       {showZoomControls && (

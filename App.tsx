@@ -33,11 +33,14 @@ import { Page } from './types';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AIDeepLinkBanner } from './components/AIDeepLinkBanner';
 import { useUISettings } from './hooks/useUISettings';
-import { initAIUrlHydration } from './utils/ai/urlState';
+import { initAIUrlHydration, NAVIGATE_TOOL_EVENT } from './utils/ai/urlState';
+import { TRANSFER_TOAST_EVENT, TransferToastPayload } from './utils/projectTransfer';
 import { registerBrowserAIBridge } from './utils/ai/browserBridge';
 
 const App: React.FC = () => {
   const [currentPage, setCurrentPage] = useState<Page>(() => initAIUrlHydration() ?? Page.Home);
+  const [transferToast, setTransferToast] = useState<TransferToastPayload | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const currentPageRef = useRef<Page>(currentPage);
   currentPageRef.current = currentPage;
   useUISettings();
@@ -47,6 +50,29 @@ const App: React.FC = () => {
       getCurrentPage: () => currentPageRef.current,
       navigateToPage: (page) => setCurrentPage(page)
     });
+  }, []);
+
+  useEffect(() => {
+    const onNavigateTool = (event: Event) => {
+      const detail = (event as CustomEvent).detail;
+      if (detail?.page) {
+        setCurrentPage(detail.page as Page);
+      }
+    };
+    const onTransferToast = (event: Event) => {
+      const detail = (event as CustomEvent).detail as TransferToastPayload | undefined;
+      if (!detail?.message) return;
+      setTransferToast(detail);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = setTimeout(() => setTransferToast(null), 4000);
+    };
+    window.addEventListener(NAVIGATE_TOOL_EVENT, onNavigateTool);
+    window.addEventListener(TRANSFER_TOAST_EVENT, onTransferToast);
+    return () => {
+      window.removeEventListener(NAVIGATE_TOOL_EVENT, onNavigateTool);
+      window.removeEventListener(TRANSFER_TOAST_EVENT, onTransferToast);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
   }, []);
 
   const renderPage = () => {
@@ -130,6 +156,28 @@ const App: React.FC = () => {
         </ErrorBoundary>
       </main>
       <AIDeepLinkBanner />
+      {transferToast && (
+        <div
+          role="status"
+          className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2.5 px-4 py-2.5 rounded-lg border shadow-lg text-xs font-medium transition-all ${
+            transferToast.type === 'error'
+              ? 'bg-red-50 border-red-200 text-red-800'
+              : transferToast.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              : 'bg-white border-gray-200 text-gray-800'
+          }`}
+        >
+          <span>{transferToast.message}</span>
+          <button
+            type="button"
+            onClick={() => setTransferToast(null)}
+            className="opacity-60 hover:opacity-100 text-xs px-1"
+            aria-label="Dismiss notification"
+          >
+            ✕
+          </button>
+        </div>
+      )}
     </div>
   );
 };

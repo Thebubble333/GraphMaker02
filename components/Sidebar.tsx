@@ -1,9 +1,10 @@
 
-import React, { useState } from 'react';
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { PanelLeftClose, PanelLeftOpen, Upload } from 'lucide-react';
 import { Page } from '../types';
 import { NAV_GROUPS } from '../config/navigation';
 import { useUISettings } from '../hooks/useUISettings';
+import { importProjectFromFile, notifyProjectTransfer } from '../utils/projectTransfer';
 
 interface SidebarProps {
   currentPage: Page;
@@ -13,6 +14,22 @@ interface SidebarProps {
 const Sidebar: React.FC<SidebarProps> = ({ currentPage, onNavigate }) => {
   const { settings } = useUISettings();
   const [collapsed, setCollapsed] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleFileSelected = async (file: File) => {
+    const res = await importProjectFromFile(file);
+    if (res.ok) {
+      notifyProjectTransfer({
+        type: 'success',
+        message: `Opened ${res.toolName || 'project'} from ${file.name}`
+      });
+    } else {
+      notifyProjectTransfer({
+        type: 'error',
+        message: res.error || 'Could not open project file.'
+      });
+    }
+  };
 
   return (
     <div
@@ -67,9 +84,34 @@ const Sidebar: React.FC<SidebarProps> = ({ currentPage, onNavigate }) => {
             </div>
         ))}
       </div>
+
+      <div className="border-t border-gray-200 p-2">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".txt,.json,text/plain,application/json"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void handleFileSelected(f);
+            e.target.value = '';
+          }}
+        />
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          title="Open Saved Project File (.txt or .json)"
+          className={`flex items-center justify-center gap-1.5 w-full rounded-md border border-gray-200 bg-gray-50 hover:bg-blue-50 hover:border-blue-200 hover:text-blue-700 text-gray-700 transition-colors ${
+            collapsed ? 'p-1.5' : 'px-2.5 py-1.5 text-xs font-medium'
+          }`}
+        >
+          <Upload className="w-3.5 h-3.5 shrink-0" />
+          {!collapsed && <span className="truncate">Open Project (.txt/.json)</span>}
+        </button>
+      </div>
       
       {!collapsed && (
-        <div className="px-3 py-2 border-t border-gray-200 text-[10px] text-center text-gray-400">
+        <div className="px-3 py-1.5 border-t border-gray-100 text-[10px] text-center text-gray-400">
           GraphMaker v3.0
         </div>
       )}
