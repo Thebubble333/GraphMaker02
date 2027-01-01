@@ -75,8 +75,8 @@ export const renderPieChart = (
 ): React.ReactNode[] => {
     const els: React.ReactNode[] = [];
     
-    // Calculate total for percentages/angles
-    const total = slices.reduce((sum, s) => sum + (s.visible ? s.value : 0), 0);
+    // Calculate total for percentages/angles (only positive finite visible values)
+    const total = slices.reduce((sum, s) => sum + (s.visible && Number.isFinite(s.value) && s.value > 0 ? s.value : 0), 0);
     if (total <= 0) return [];
     
     const activeFontSize = ptToSvgUnits(config.fontSize);
@@ -156,11 +156,12 @@ export const renderPieChart = (
     els.push(defs);
 
     slices.forEach((slice) => {
-        if (!slice.visible || slice.value <= 0) return;
+        if (!slice.visible || !Number.isFinite(slice.value) || slice.value <= 0) return;
 
         const sliceAngle = (slice.value / total) * 360;
         const endAngle = currentAngle + sliceAngle;
         const midAngle = currentAngle + sliceAngle / 2;
+        const isFullCircle = sliceAngle >= 359.999;
 
         // Calculate Explosion Translation using numeric offset
         let offsetX = 0;
@@ -172,32 +173,54 @@ export const renderPieChart = (
         }
 
         // Generate Path
-        const p1 = getCoords(radius, currentAngle);
-        const p2 = getCoords(radius, endAngle);
-        
         let pathData = "";
-        const largeArc = sliceAngle > 180 ? 1 : 0;
 
-        if (innerRadius > 0) {
-            // Donut Path
-            const p3 = getCoords(innerRadius, endAngle);
-            const p4 = getCoords(innerRadius, currentAngle);
-            
-            pathData = [
-                `M ${p1.x} ${p1.y}`,
-                `A ${radius} ${radius} 0 ${largeArc} 1 ${p2.x} ${p2.y}`,
-                `L ${p3.x} ${p3.y}`,
-                `A ${innerRadius} ${innerRadius} 0 ${largeArc} 0 ${p4.x} ${p4.y}`,
+        if (isFullCircle) {
+            // Two-half-circle path avoids degenerate SVG arc when start === end
+            const outerFull = [
+                `M ${cx} ${cy - radius}`,
+                `A ${radius} ${radius} 0 1 1 ${cx} ${cy + radius}`,
+                `A ${radius} ${radius} 0 1 1 ${cx} ${cy - radius}`,
                 `Z`
             ].join(' ');
+
+            if (innerRadius > 0) {
+                const innerFull = [
+                    `M ${cx} ${cy - innerRadius}`,
+                    `A ${innerRadius} ${innerRadius} 0 1 0 ${cx} ${cy + innerRadius}`,
+                    `A ${innerRadius} ${innerRadius} 0 1 0 ${cx} ${cy - innerRadius}`,
+                    `Z`
+                ].join(' ');
+                pathData = `${outerFull} ${innerFull}`;
+            } else {
+                pathData = outerFull;
+            }
         } else {
-            // Standard Pie Path
-            pathData = [
-                `M ${cx} ${cy}`,
-                `L ${p1.x} ${p1.y}`,
-                `A ${radius} ${radius} 0 ${largeArc} 1 ${p2.x} ${p2.y}`,
-                `Z`
-            ].join(' ');
+            const p1 = getCoords(radius, currentAngle);
+            const p2 = getCoords(radius, endAngle);
+            const largeArc = sliceAngle > 180 ? 1 : 0;
+
+            if (innerRadius > 0) {
+                // Donut Path
+                const p3 = getCoords(innerRadius, endAngle);
+                const p4 = getCoords(innerRadius, currentAngle);
+                
+                pathData = [
+                    `M ${p1.x} ${p1.y}`,
+                    `A ${radius} ${radius} 0 ${largeArc} 1 ${p2.x} ${p2.y}`,
+                    `L ${p3.x} ${p3.y}`,
+                    `A ${innerRadius} ${innerRadius} 0 ${largeArc} 0 ${p4.x} ${p4.y}`,
+                    `Z`
+                ].join(' ');
+            } else {
+                // Standard Pie Path
+                pathData = [
+                    `M ${cx} ${cy}`,
+                    `L ${p1.x} ${p1.y}`,
+                    `A ${radius} ${radius} 0 ${largeArc} 1 ${p2.x} ${p2.y}`,
+                    `Z`
+                ].join(' ');
+            }
         }
 
         // Draw Slice (Base Layer)
@@ -208,6 +231,7 @@ export const renderPieChart = (
             'data-target-id': slice.id,
             d: pathData,
             fill: slice.color,
+            fillRule: innerRadius > 0 ? 'evenodd' : undefined,
             stroke: config.borderStyle === 'dashed' ? config.strokeColor2 : config.strokeColor,
             strokeWidth: config.strokeWidth,
             transform: `translate(${offsetX}, ${offsetY})`,
@@ -223,6 +247,7 @@ export const renderPieChart = (
                 'data-target-id': slice.id,
                 d: pathData,
                 fill: slice.pattern === 'solid' ? 'black' : `url(#pat-pie-${slice.pattern})`,
+                fillRule: innerRadius > 0 ? 'evenodd' : undefined,
                 stroke: 'none',
                 transform: `translate(${offsetX}, ${offsetY})`,
                 style: { mixBlendMode: 'multiply', pointerEvents: 'none' }
@@ -248,8 +273,8 @@ export const renderPieChart = (
             const labelText = getLabelText(slice);
             
             if (config.labelPosition === 'inside') {
-                // Midpoint placement
-                const baseR = innerRadius + (radius - innerRadius) * 0.5;
+                // Midpoint placement (center for full 100% solid pie)
+                const baseR = (isFullCircle && innerRadius <= 0) ? 0 : innerRadius + (radius - innerRadius) * 0.5;
                 const labelR = Math.max(0, baseR + config.labelRadiusOffset); // Add global offset
                 const pos = getCoords(labelR, midAngle, cx + offsetX, cy + offsetY);
                 
@@ -282,7 +307,8 @@ export const renderPieChart = (
                     stroke: "black", strokeWidth: 1
                 }));
 
-                const align = (midAngle % 360) > 180 ? 'end' : 'start';
+                const normalizedMid = ((midAngle % 360) + 360) % 360;
+                const align = normalizedMid > 180 ? 'end' : 'start';
                 
                 const labelGroup = React.createElement('g', {
                     key: `label-g-${slice.id}`,

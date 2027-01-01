@@ -48,24 +48,7 @@ export interface ActiveToolShareInfo {
 export const SHARE_URL_SHORT_MAX = 1500;
 export const SHARE_URL_LONG_MAX = 3500;
 
-const EXTRA_SHAREABLE_TOOLS: ShareableToolMeta[] = [
-  {
-    slug: 'normal-distributions',
-    name: 'Normal Distributions',
-    aliases: ['normal', 'normal-distribution', 'NormalDistributions', 'Normal Distributions'],
-    page: Page.NormalDistributions,
-    appId: 'NormalDistributions',
-    isAITool: false
-  },
-  {
-    slug: 'unit-circle',
-    name: 'Unit Circle',
-    aliases: ['unitcircle', 'UnitCircle', 'Unit Circle'],
-    page: Page.UnitCircle,
-    appId: 'UnitCircle',
-    isAITool: false
-  }
-];
+const EXTRA_SHAREABLE_TOOLS: ShareableToolMeta[] = [];
 
 export function resolveShareableTool(identifier: string): ShareableToolMeta | undefined {
   if (!identifier || !identifier.trim()) return undefined;

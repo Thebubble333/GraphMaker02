@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
-  ZoomIn, ZoomOut, Check, Image, Copy, Crop, FileCode, Move, Maximize, Scan, Undo2, Redo2, Download, Upload, Link2, Trash2, RotateCcw, Expand
+  ZoomIn, ZoomOut, Check, Image, Copy, Crop, FileCode, Move, Maximize, Scan, Undo2, Redo2, Download, Upload, Link2, Trash2, RotateCcw, Expand, Grid2X2, PanelLeftClose, PanelLeftOpen
 } from "lucide-react";
 import { ShareExportModal } from './ShareExportModal';
 import {
@@ -8,6 +8,11 @@ import {
   getActiveToolProjectSizeEstimate,
   notifyProjectTransfer
 } from '../utils/projectTransfer';
+import {
+  EXPORT_SETTINGS_EVENT,
+  getExportTransparentPng,
+  setExportTransparentPng
+} from '../utils/imageExport';
 
 interface GraphToolbarProps {
   previewScale?: number;
@@ -56,6 +61,55 @@ export const GraphToolbar: React.FC<GraphToolbarProps> = ({
 }) => {
   const [linkCopied, setLinkCopied] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
+  const [transparentBg, setTransparentBg] = useState<boolean>(() => getExportTransparentPng());
+  const [panelCollapsed, setPanelCollapsed] = useState<boolean>(() => {
+    if (typeof document === 'undefined') return false;
+    return document.documentElement.getAttribute('data-tool-sidebar') === 'collapsed';
+  });
+
+  useEffect(() => {
+    const syncPanelAttr = () => {
+      setPanelCollapsed(document.documentElement.getAttribute('data-tool-sidebar') === 'collapsed');
+    };
+    window.addEventListener('graphmaker-tool-sidebar-change', syncPanelAttr);
+    return () => window.removeEventListener('graphmaker-tool-sidebar-change', syncPanelAttr);
+  }, []);
+
+  const toggleToolPanel = () => {
+    const next = !panelCollapsed;
+    setPanelCollapsed(next);
+    if (typeof document !== 'undefined') {
+      if (next) {
+        document.documentElement.setAttribute('data-tool-sidebar', 'collapsed');
+      } else {
+        document.documentElement.removeAttribute('data-tool-sidebar');
+      }
+      window.dispatchEvent(new CustomEvent('graphmaker-tool-sidebar-change'));
+    }
+  };
+
+  useEffect(() => {
+    const onSettingsChange = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (typeof detail?.transparentBg === 'boolean') {
+        setTransparentBg(detail.transparentBg);
+      } else {
+        setTransparentBg(getExportTransparentPng());
+      }
+    };
+    window.addEventListener(EXPORT_SETTINGS_EVENT, onSettingsChange);
+    return () => window.removeEventListener(EXPORT_SETTINGS_EVENT, onSettingsChange);
+  }, []);
+
+  const toggleTransparentBg = () => {
+    const next = !transparentBg;
+    setTransparentBg(next);
+    setExportTransparentPng(next);
+    notifyProjectTransfer({
+      type: 'info',
+      message: next ? 'PNG export background set to transparent' : 'PNG export background set to white'
+    });
+  };
   const effectiveExportData = onExportData || onExportState;
   const effectiveImportData = onImportData || onImportState;
   const effectiveDefaultSettings = onDefaultSettings || onResetDefaultSettings;
@@ -87,6 +141,18 @@ export const GraphToolbar: React.FC<GraphToolbarProps> = ({
 
   return (
     <div className="flex items-center flex-wrap gap-1.5">
+      <button
+        type="button"
+        onClick={toggleToolPanel}
+        className={`p-1 rounded-md border transition-colors ${
+          panelCollapsed
+            ? 'bg-blue-50 border-blue-200 text-blue-700'
+            : 'bg-gray-100 border-transparent text-gray-600 hover:bg-white hover:shadow-xs'
+        }`}
+        title={panelCollapsed ? 'Show Controls Panel' : 'Hide Controls Panel (More Canvas Space)'}
+      >
+        {panelCollapsed ? <PanelLeftOpen className="w-3.5 h-3.5" /> : <PanelLeftClose className="w-3.5 h-3.5" />}
+      </button>
       {/* History and Data Controls */}
       {(onUndo || onRedo || effectiveExportData || effectiveImportData || onClearAll || effectiveDefaultSettings) && (
         <div className="flex items-center bg-gray-100 rounded-md p-0.5 gap-0.5">
@@ -257,11 +323,25 @@ export const GraphToolbar: React.FC<GraphToolbarProps> = ({
           </button>
 
           <div className="flex items-center gap-0">
+              <button
+                type="button"
+                onClick={toggleTransparentBg}
+                aria-pressed={transparentBg}
+                style={{ height: 'var(--ui-toolbar-height, 30px)' }}
+                className={`px-1.5 border border-r-0 rounded-l-md flex items-center justify-center transition-colors ${
+                  transparentBg
+                    ? 'bg-blue-50 border-blue-300 text-blue-700'
+                    : 'bg-white border-gray-300 text-gray-500 hover:bg-gray-50 hover:text-gray-700'
+                }`}
+                title={transparentBg ? 'Transparent PNG Background: ON (click for white)' : 'Transparent PNG Background: OFF (click for transparent)'}
+              >
+                <Grid2X2 className="w-3.5 h-3.5" />
+              </button>
               <select 
                 value={exportDpi}
                 onChange={(e) => onDpiChange?.(Number(e.target.value))}
                 style={{ height: 'var(--ui-toolbar-height, 30px)' }}
-                className="bg-white border border-r-0 border-gray-300 text-[10px] font-bold text-gray-600 px-1 rounded-l-md outline-none hover:bg-gray-50 transition-colors"
+                className="bg-white border border-r-0 border-gray-300 text-[10px] font-bold text-gray-600 px-1 outline-none hover:bg-gray-50 transition-colors"
                 title="Select Export DPI"
               >
                 <option value="72">72</option>

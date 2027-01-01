@@ -142,7 +142,7 @@ async function generatePerToolSchemas(baseUrl: string, publicDir: string) {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
     title: 'GraphMaker Suite AI Payload Schema',
     description:
-      'Strict JSON schemas (additionalProperties: false) for all 18 GraphMaker Suite tools. Individual small per-tool schemas are published at ai/<slug>.json.',
+      `Strict JSON schemas (additionalProperties: false) for all ${AI_TOOLS.length} GraphMaker Suite tools. Individual small per-tool schemas are published at ai/<slug>.json.`,
     siteUrl: baseUrl,
     deepLinkFormat: `${baseUrl}?tool=<slug>&config=<URL_ENCODED_JSON>`,
     expressionSyntax: EXPRESSION_SYNTAX_GUIDE,
@@ -283,7 +283,7 @@ async function generateLlmsTxt(
     '# Generate an editable GitHub Pages deep link:',
     `npx -y github:${ghRepo} --tool function-grapher --config payload.json --format url`,
     '',
-    '# List all 18 supported tool slugs:',
+    `# List all ${AI_TOOLS.length} supported tool slugs:`,
     `npx -y github:${ghRepo} --list`,
     '```',
     '',
@@ -298,7 +298,7 @@ async function generateLlmsTxt(
     '',
     `${baseUrl}?tool=<SLUG>&config=<URL_ENCODED_JSON>`,
     '',
-    '- `tool`: one of the 18 slugs listed below (e.g. `function-grapher`, `inequality-grapher`, `box-plots`).',
+    `- \`tool\`: one of the ${AI_TOOLS.length} slugs listed below (e.g. \`function-grapher\`, \`inequality-grapher\`, \`box-plots\`, \`normal-distributions\`, \`unit-circle\`).`,
     '- `config`: URL-encoded JSON matching the strict per-tool schema at `ai/<SLUG>.json` (or `b64:<base64url-json>` for large payloads).',
     '- Validation feedback: If a generated link contains unknown fields, broken integral IDs, or unparseable math syntax, the page displays an on-screen diagnostic banner with a "Copy report for AI" button so the user can paste the exact error back to you.',
     '',
@@ -384,7 +384,7 @@ async function generateLlmsTxt(
 
   lines.push(
     '',
-    `- Combined strict schema (all 18 tools): ${baseUrl}ai-schema.json`,
+    `- Combined strict schema (all ${AI_TOOLS.length} tools): ${baseUrl}ai-schema.json`,
     '',
     '## 6. Pre-Rendered Example Gallery (Includes `.svg.txt` for Text-Only Fetchers)',
     '',

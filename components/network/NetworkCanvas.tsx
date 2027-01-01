@@ -8,7 +8,7 @@ import {
 } from '../../utils/networkLogic';
 
 interface NetworkCanvasProps {
-    svgRef: React.RefObject<SVGSVGElement | null>;
+    svgRef: React.RefObject<SVGSVGElement>;
     canvasWidth: number;
     canvasHeight: number;
     previewScale: number;

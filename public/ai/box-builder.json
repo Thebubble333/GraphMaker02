@@ -26,8 +26,20 @@
             "latex"
           ],
           "properties": {
+            "id": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
             "latex": {
               "type": "string"
+            },
+            "boxSettings": {
+              "type": "object"
+            },
+            "boxOverrides": {
+              "type": "object"
             }
           },
           "additionalProperties": false

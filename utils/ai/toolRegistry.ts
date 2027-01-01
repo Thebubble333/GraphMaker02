@@ -10,6 +10,16 @@ import { buildGraphFromMatrix, optimizeLabelPlacements, NetworkNode, NetworkEdge
 import { SHAPE_PRESETS, createDefaultShape } from '../shape/presets';
 import { CM_TO_PX } from '../../constants';
 import { resolveAutoZeroLabel } from '../graphZeroLabel';
+import {
+  DEFAULT_NORMAL_STATE,
+  NORMAL_PRESETS,
+  buildHypothesisTestRegions
+} from '../normalPresets';
+import {
+  DEFAULT_UNIT_CIRCLE_STATE,
+  UNIT_CIRCLE_PRESETS,
+  makeBaseAngle
+} from '../unitCirclePresets';
 
 export type AIToolCategory = 'cartesian' | 'statistics' | 'diagrams';
 
@@ -267,7 +277,7 @@ export const AI_TOOLS: AIToolSpec[] = [
           type: 'array',
           items: {
             type: 'object',
-            required: ['expression', 'operator'],
+            required: ['expression'],
             properties: {
               type: { type: 'string', enum: ['y', 'x', 'linear', 'complex'], default: 'y' },
               expression: { type: 'string', description: 'RHS expression e.g. "2x + 1" for y <= 2x + 1' },
@@ -946,7 +956,17 @@ export const AI_TOOLS: AIToolSpec[] = [
         equations: { type: 'array', items: { type: 'string' }, description: 'Array of LaTeX strings with \\box placeholders e.g. "$y = \\box x + \\box$"' },
         blocks: {
           type: 'array',
-          items: { type: 'object', required: ['latex'], properties: { latex: { type: 'string' } } }
+          items: {
+            type: 'object',
+            required: ['latex'],
+            properties: {
+              id: { type: 'string' },
+              type: { type: 'string' },
+              latex: { type: 'string' },
+              boxSettings: { type: 'object' },
+              boxOverrides: { type: 'object' }
+            }
+          }
         },
         fontSizePt: { type: 'number' },
         blockGap: { type: 'number' },
@@ -956,6 +976,361 @@ export const AI_TOOLS: AIToolSpec[] = [
     example: {
       equations: ['$y = \\box x + \\box$', '$\\frac{\\box}{5} = \\frac{12}{15}$'],
       fontSizePt: 12
+    }
+  },
+  {
+    slug: 'normal-distributions',
+    aliases: ['normal', 'normal-distribution', 'bell-curve', 'gaussian', 'NormalDistributions', 'Normal Distributions'],
+    page: Page.NormalDistributions,
+    appId: 'NormalDistributions',
+    svgId: 'normal-svg',
+    name: 'Normal Distributions',
+    category: 'statistics',
+    description: 'Render publication-ready normal distribution bell curves with shaded probability regions, the 68-95-99.7% empirical rule, dual z/x axes, confidence intervals, and hypothesis testing (alpha/beta/power).',
+    defaultWidthCm: 15,
+    defaultHeightCm: 8.5,
+    schema: {
+      type: 'object',
+      properties: {
+        preset: {
+          type: 'string',
+          description: 'Preset ID or name e.g. "general-empirical-symbolic", "general-empirical-numeric", "methods-central", "methods-inverse-k", "methods-two-tailed", "methods-compare-two", "spesh-ht-one-tail", "spesh-ht-two-tail", "spesh-pvalue", "spesh-ci"'
+        },
+        presetId: { type: 'string' },
+        mean: { type: 'number', description: 'Shorthand mean (μ) for Curve 1' },
+        sd: { type: 'number', description: 'Shorthand standard deviation (σ) for Curve 1' },
+        curves: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string', enum: ['c1', 'c2'] },
+              enabled: { type: 'boolean' },
+              name: { type: 'string' },
+              mean: { type: 'number' },
+              sd: { type: 'number' },
+              useSampleSize: { type: 'boolean' },
+              sampleSize: { type: 'number' },
+              color: { type: 'string' },
+              strokeWidth: { type: 'number' },
+              lineStyle: { type: 'string', enum: ['solid', 'dashed', 'dotted'] },
+              showMeanLine: { type: 'boolean' },
+              meanLineStyle: { type: 'string', enum: ['solid', 'dashed', 'dotted'] },
+              label: { type: 'string' },
+              showLabel: { type: 'boolean' },
+              labelOffset: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } } }
+            }
+          }
+        },
+        regions: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              name: { type: 'string' },
+              visible: { type: 'boolean' },
+              curveTarget: { type: 'string', enum: ['c1', 'c2', 'overlap'] },
+              regionType: { type: 'string', enum: ['left', 'right', 'between', 'symmetric', 'two-tailed'] },
+              boundMode: { type: 'string', enum: ['x', 'z', 'prob'] },
+              a: { type: 'number' },
+              b: { type: 'number' },
+              prob: { type: 'number' },
+              symmetricTwoTail: { type: 'boolean' },
+              color: { type: 'string' },
+              opacity: { type: 'number' },
+              pattern: { type: 'string', enum: ['solid', 'stripes-right', 'stripes-left', 'crosshatch', 'dots'] },
+              showBoundaryLines: { type: 'boolean' },
+              boundaryLineStyle: { type: 'string', enum: ['solid', 'dashed', 'dotted'] },
+              boundaryFullHeight: { type: 'boolean' },
+              labelMode: { type: 'string', enum: ['none', 'exact-dec', 'exact-pct', 'empirical-pct', 'custom'] },
+              labelDecimals: { type: 'integer' },
+              customLabel: { type: 'string' },
+              labelPlacement: { type: 'string', enum: ['inside', 'callout'] },
+              labelOffset: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } } },
+              labelOffsetRight: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } } },
+              calloutTargetOffset: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } } },
+              showInLegend: { type: 'boolean' },
+              legendLabel: { type: 'string' },
+              boundLabelA: { type: 'string' },
+              boundLabelB: { type: 'string' }
+            }
+          }
+        },
+        empirical: {
+          type: 'object',
+          properties: {
+            enabled: { type: 'boolean' },
+            show68: { type: 'boolean' },
+            show95: { type: 'boolean' },
+            show997: { type: 'boolean' },
+            position: { type: 'string', enum: ['above', 'below'] },
+            style: { type: 'string', enum: ['arrows', 'braces'] },
+            showBandPercentages: { type: 'boolean' },
+            showSdDividers: { type: 'boolean' },
+            selectedBands: { type: 'array', items: { type: 'boolean' } },
+            bandShadeColor: { type: 'string' },
+            bandShadeOpacity: { type: 'number' },
+            bandShadePattern: { type: 'string', enum: ['solid', 'stripes-right', 'stripes-left', 'crosshatch', 'dots'] }
+          }
+        },
+        brackets: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              a: { type: 'number' },
+              b: { type: 'number' },
+              label: { type: 'string' },
+              position: { type: 'string', enum: ['above', 'below'] },
+              tier: { type: 'number' },
+              style: { type: 'string', enum: ['arrows', 'braces'] },
+              color: { type: 'string' },
+              visible: { type: 'boolean' }
+            }
+          }
+        },
+        verticalLines: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              x: { type: 'number' },
+              tickLabel: { type: 'string' },
+              topLabel: { type: 'string' },
+              color: { type: 'string' },
+              lineStyle: { type: 'string', enum: ['solid', 'dashed', 'dotted'] },
+              fullHeight: { type: 'boolean' },
+              visible: { type: 'boolean' }
+            }
+          }
+        },
+        hypothesisTest: {
+          type: 'object',
+          properties: {
+            active: { type: 'boolean' },
+            tail: { type: 'string', enum: ['right', 'left', 'two-tailed'] },
+            alpha: { type: 'number' },
+            useManualCritical: { type: 'boolean' },
+            criticalValue: { type: 'number' },
+            criticalValueUpper: { type: 'number' },
+            showAlpha: { type: 'boolean' },
+            showBeta: { type: 'boolean' },
+            showPower: { type: 'boolean' },
+            showRetention: { type: 'boolean' },
+            showDecisionBrackets: { type: 'boolean' },
+            criticalLabel: { type: 'string' },
+            criticalLabelUpper: { type: 'string' }
+          }
+        },
+        axis: {
+          type: 'object',
+          properties: {
+            tickMode: { type: 'string', enum: ['sd-numeric', 'sd-symbolic', 'sd-z', 'sd-blanks', 'key-only', 'none'] },
+            showDualZRow: { type: 'boolean' },
+            showAxisArrows: { type: 'boolean' },
+            xAxisLabel: { type: 'string' },
+            showXAxisLabel: { type: 'boolean' },
+            showYAxis: { type: 'boolean' },
+            yAxisPosition: { type: 'string', enum: ['zero', 'left'] },
+            yAxisLabel: { type: 'string' },
+            showYAxisTicks: { type: 'boolean' },
+            tickDecimals: { type: 'integer' },
+            showBoundaryTicks: { type: 'boolean' },
+            showMeanTicks: { type: 'boolean' },
+            tickOverrides: { type: 'object' }
+          }
+        },
+        scalingMode: { type: 'string', enum: ['auto-fit', 'true-pdf'] },
+        autoXRange: { type: 'boolean' },
+        xMin: { type: 'number' },
+        xMax: { type: 'number' },
+        showLegend: { type: 'boolean' },
+        legendPos: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } } },
+        title: { type: 'string' },
+        showTitle: { type: 'boolean' },
+        dimCm: { type: 'object', properties: { width: { type: 'number' }, height: { type: 'number' } } },
+        fontSizePt: { type: 'number' },
+        bwExamMode: { type: 'boolean' },
+        patternSpacing: { type: 'number' },
+        patternStrokeWidth: { type: 'number' }
+      }
+    },
+    example: {
+      preset: 'methods-central',
+      mean: 50,
+      sd: 8,
+      regions: [
+        {
+          regionType: 'between',
+          a: 42,
+          b: 62,
+          color: '#60a5fa',
+          opacity: 0.45,
+          labelMode: 'exact-dec',
+          labelDecimals: 4
+        }
+      ]
+    }
+  },
+  {
+    slug: 'unit-circle',
+    aliases: ['unitcircle', 'trig-circle', 'astc', 'UnitCircle', 'Unit Circle'],
+    page: Page.UnitCircle,
+    appId: 'UnitCircle',
+    svgId: 'unit-circle-svg',
+    name: 'Unit Circle',
+    category: 'cartesian',
+    description: 'Render interactive unit circle diagrams with exact surd coordinates, radians/degrees, ASTC quadrant signs, reference right triangles, cos/sin/tan projections, trig guide lines, and multi-revolution spiral arcs.',
+    defaultWidthCm: 13.5,
+    defaultHeightCm: 12.6,
+    schema: {
+      type: 'object',
+      properties: {
+        preset: {
+          type: 'string',
+          description: 'Preset ID or name e.g. "methods-full-reference", "yr10-reference-triangle", "yr10-astc-quadrants", "yr10-blank-worksheet", "yr10-first-quadrant", "methods-solve-sin", "methods-symmetry-identities", "methods-tangent-projection", "spesh-multi-revolution", "methods-exam-unknown-p"'
+        },
+        presetId: { type: 'string' },
+        axes: {
+          type: 'object',
+          properties: {
+            showAxes: { type: 'boolean' },
+            showAxisArrows: { type: 'boolean' },
+            xAxisLabel: { type: 'string' },
+            yAxisLabel: { type: 'string' },
+            showOriginLabel: { type: 'boolean' },
+            originLabel: { type: 'string' },
+            showUnitTicks: { type: 'boolean' },
+            gridMode: { type: 'string', enum: ['none', 'half', 'quarter'] },
+            showRadiusLabel: { type: 'boolean' },
+            radiusLabel: { type: 'string' }
+          }
+        },
+        quadrants: {
+          type: 'object',
+          properties: {
+            enabled: { type: 'boolean' },
+            scheme: {
+              type: 'string',
+              enum: ['astc-letters', 'astc-words', 'astc-trig', 'cast-letters', 'cast-words', 'roman', 'q-num', 'signs-only']
+            },
+            placement: { type: 'string', enum: ['inside', 'corners'] },
+            showSigns: { type: 'boolean' },
+            showRomanNumerals: { type: 'boolean' },
+            shadeQuadrants: { type: 'boolean' },
+            opacity: { type: 'number' },
+            fontSizeScale: { type: 'number' }
+          }
+        },
+        standardPoints: {
+          type: 'object',
+          properties: {
+            enabled: { type: 'boolean' },
+            activeIndices: { type: 'array', items: { type: 'boolean' } },
+            coordinateMode: { type: 'string', enum: ['exact-rational', 'exact-unrational', 'decimal', 'blanks', 'none'] },
+            angleMode: { type: 'string', enum: ['radians', 'degrees', 'both', 'blanks', 'none'] },
+            radianRange: { type: 'string', enum: ['0-2pi', 'negpi-pi'] },
+            anglePlacement: { type: 'string', enum: ['inside', 'outside'] },
+            showSpokes: { type: 'boolean' },
+            spokeStyle: { type: 'string', enum: ['solid', 'dashed', 'dotted'] },
+            showDots: { type: 'boolean' },
+            showTicks: { type: 'boolean' },
+            showTanRim: { type: 'boolean' },
+            overrides: { type: 'object' }
+          }
+        },
+        angles: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              name: { type: 'string' },
+              visible: { type: 'boolean' },
+              deg: { type: 'number' },
+              color: { type: 'string' },
+              showRay: { type: 'boolean' },
+              rayStyle: { type: 'string', enum: ['solid', 'dashed', 'dotted'] },
+              showPoint: { type: 'boolean' },
+              pointPrefix: { type: 'string' },
+              pointLabelMode: { type: 'string', enum: ['exact-rational', 'exact-unrational', 'symbolic-trig', 'decimal', 'custom', 'blank', 'none'] },
+              customPointLabel: { type: 'string' },
+              pointLabelOffset: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } } },
+              showAngleArc: { type: 'boolean' },
+              arcRadiusFrac: { type: 'number' },
+              arcArrow: { type: 'boolean' },
+              arcLabelMode: { type: 'string', enum: ['radians', 'degrees', 'both', 'theta', 'custom', 'none'] },
+              customArcLabel: { type: 'string' },
+              arcLabelOffset: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } } },
+              showRefTriangle: { type: 'boolean' },
+              triangleFillOpacity: { type: 'number' },
+              trianglePattern: { type: 'string', enum: ['solid', 'stripes-right', 'stripes-left', 'dots'] },
+              showRightAngleMark: { type: 'boolean' },
+              showRefAngleArc: { type: 'boolean' },
+              refAngleLabelMode: { type: 'string', enum: ['auto-rad', 'auto-deg', 'alpha', 'custom', 'none'] },
+              customRefAngleLabel: { type: 'string' },
+              showTriangleSides: { type: 'boolean' },
+              sideLabelMode: { type: 'string', enum: ['exact-rational', 'exact-unrational', 'symbolic', 'lengths-positive', 'custom'] },
+              customCosLabel: { type: 'string' },
+              customSinLabel: { type: 'string' },
+              customHypLabel: { type: 'string' },
+              showHypLabel: { type: 'boolean' },
+              showCosProjection: { type: 'boolean' },
+              showSinProjection: { type: 'boolean' },
+              showDropToXAxis: { type: 'boolean' },
+              showDropToYAxis: { type: 'boolean' },
+              showAxisProjTicks: { type: 'boolean' },
+              showTanProjection: { type: 'boolean' },
+              showSecLabel: { type: 'boolean' }
+            }
+          }
+        },
+        guides: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              func: { type: 'string', enum: ['sin', 'cos', 'tan'] },
+              value: { type: 'number' },
+              valueLabel: { type: 'string' },
+              color: { type: 'string' },
+              lineStyle: { type: 'string', enum: ['solid', 'dashed', 'dotted'] },
+              showIntersections: { type: 'boolean' },
+              showLabel: { type: 'boolean' },
+              visible: { type: 'boolean' }
+            }
+          }
+        },
+        title: { type: 'string' },
+        showTitle: { type: 'boolean' },
+        showLegend: { type: 'boolean' },
+        legendPos: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } } },
+        dimCm: { type: 'object', properties: { width: { type: 'number' }, height: { type: 'number' } } },
+        fontSizePt: { type: 'number' },
+        circleRadiusScale: { type: 'number' },
+        circleStrokeWidth: { type: 'number' },
+        circleColor: { type: 'string' },
+        bwExamMode: { type: 'boolean' },
+        patternSpacing: { type: 'number' },
+        patternStrokeWidth: { type: 'number' }
+      }
+    },
+    example: {
+      preset: 'yr10-reference-triangle',
+      angles: [
+        {
+          deg: 120,
+          color: '#2563eb',
+          showRefTriangle: true,
+          showTriangleSides: true,
+          showCosProjection: true,
+          showSinProjection: true
+        }
+      ]
     }
   }
 ];
@@ -1719,6 +2094,212 @@ export function normalizeToolPayload(
         }));
       }
       break;
+    }
+
+    case 'normal-distributions': {
+      const presetKey = rawPayload.preset || rawPayload.presetId;
+      let seed = JSON.parse(JSON.stringify(DEFAULT_NORMAL_STATE));
+      if (presetKey) {
+        const q = String(presetKey).toLowerCase();
+        const found =
+          NORMAL_PRESETS.find((p) => p.id.toLowerCase() === q) ||
+          NORMAL_PRESETS.find((p) => p.id.toLowerCase().includes(q) || p.name.toLowerCase().includes(q));
+        if (found) {
+          seed = JSON.parse(JSON.stringify(found.build()));
+        }
+      }
+
+      const curves: [any, any] = [
+        { ...seed.curves[0] },
+        { ...seed.curves[1] }
+      ];
+      if (Array.isArray(rawPayload.curves)) {
+        if (rawPayload.curves[0]) curves[0] = { ...curves[0], ...rawPayload.curves[0], id: 'c1' };
+        if (rawPayload.curves[1]) curves[1] = { ...curves[1], ...rawPayload.curves[1], id: 'c2' };
+      } else {
+        if (rawPayload.mean !== undefined) curves[0].mean = Number(rawPayload.mean);
+        if (rawPayload.sd !== undefined) curves[0].sd = Math.max(1e-4, Number(rawPayload.sd));
+      }
+
+      const empirical = { ...seed.empirical, ...(rawPayload.empirical || {}) };
+      const hypothesisTest = { ...seed.hypothesisTest, ...(rawPayload.hypothesisTest || {}) };
+      const axis = {
+        ...seed.axis,
+        ...(rawPayload.axis || {}),
+        tickOverrides: {
+          ...(seed.axis?.tickOverrides || {}),
+          ...(rawPayload.axis?.tickOverrides || {})
+        }
+      };
+      const dimCm = { ...seed.dimCm, ...(rawPayload.dimCm || {}) };
+      const legendPos = { ...seed.legendPos, ...(rawPayload.legendPos || {}) };
+
+      const baseRegions = Array.isArray(rawPayload.regions)
+        ? rawPayload.regions.map((r: any, idx: number) => ({
+            id: r.id || `r${idx + 1}`,
+            name: r.name || `Region ${idx + 1}`,
+            visible: r.visible !== false,
+            curveTarget: r.curveTarget || 'c1',
+            regionType: r.regionType || 'between',
+            boundMode: r.boundMode || 'x',
+            a: r.a !== undefined ? Number(r.a) : 0,
+            b: r.b !== undefined ? Number(r.b) : 1,
+            prob: r.prob !== undefined ? Number(r.prob) : 0.05,
+            symmetricTwoTail: r.symmetricTwoTail !== false,
+            color: r.color || '#60a5fa',
+            opacity: r.opacity !== undefined ? Number(r.opacity) : 0.45,
+            pattern: r.pattern || 'solid',
+            showBoundaryLines: r.showBoundaryLines !== false,
+            boundaryLineStyle: r.boundaryLineStyle || 'solid',
+            boundaryFullHeight: Boolean(r.boundaryFullHeight),
+            labelMode: r.labelMode || 'exact-dec',
+            labelDecimals: r.labelDecimals !== undefined ? Number(r.labelDecimals) : 4,
+            customLabel: r.customLabel || '',
+            labelPlacement: r.labelPlacement || 'inside',
+            labelOffset: { x: 0, y: 0, ...(r.labelOffset || {}) },
+            ...(r.labelOffsetRight ? { labelOffsetRight: { x: 0, y: 0, ...r.labelOffsetRight } } : {}),
+            calloutTargetOffset: { x: 0, y: 0, ...(r.calloutTargetOffset || {}) },
+            showInLegend: Boolean(r.showInLegend),
+            legendLabel: r.legendLabel || r.name || `Region ${idx + 1}`,
+            ...(r.boundLabelA !== undefined ? { boundLabelA: String(r.boundLabelA) } : {}),
+            ...(r.boundLabelB !== undefined ? { boundLabelB: String(r.boundLabelB) } : {})
+          }))
+        : seed.regions;
+
+      const bwExamMode = rawPayload.bwExamMode !== undefined ? Boolean(rawPayload.bwExamMode) : seed.bwExamMode;
+      let regions = baseRegions;
+      let brackets = Array.isArray(rawPayload.brackets)
+        ? rawPayload.brackets.map((b: any, idx: number) => ({
+            id: b.id || `br${idx + 1}`,
+            a: Number(b.a ?? 0),
+            b: Number(b.b ?? 1),
+            label: String(b.label ?? ''),
+            position: b.position || 'above',
+            tier: Number(b.tier ?? 0),
+            style: b.style || 'arrows',
+            color: b.color || '#334155',
+            visible: b.visible !== false
+          }))
+        : seed.brackets;
+
+      if (hypothesisTest.active && !Array.isArray(rawPayload.regions)) {
+        const built = buildHypothesisTestRegions(curves[0], curves[1], hypothesisTest, bwExamMode);
+        regions = built.regions;
+        if (!Array.isArray(rawPayload.brackets)) {
+          brackets = built.brackets;
+        }
+      }
+
+      const verticalLines = Array.isArray(rawPayload.verticalLines)
+        ? rawPayload.verticalLines.map((v: any, idx: number) => ({
+            id: v.id || `vl${idx + 1}`,
+            x: Number(v.x ?? 0),
+            tickLabel: String(v.tickLabel ?? ''),
+            topLabel: String(v.topLabel ?? ''),
+            color: v.color || '#334155',
+            lineStyle: v.lineStyle || 'dashed',
+            fullHeight: Boolean(v.fullHeight),
+            visible: v.visible !== false
+          }))
+        : seed.verticalLines;
+
+      return {
+        ...seed,
+        presetId: rawPayload.presetId || rawPayload.preset || seed.presetId,
+        curves,
+        scalingMode: rawPayload.scalingMode || seed.scalingMode,
+        autoXRange: rawPayload.autoXRange !== undefined ? Boolean(rawPayload.autoXRange) : seed.autoXRange,
+        xMin: rawPayload.xMin !== undefined ? Number(rawPayload.xMin) : seed.xMin,
+        xMax: rawPayload.xMax !== undefined ? Number(rawPayload.xMax) : seed.xMax,
+        regions,
+        empirical,
+        brackets,
+        verticalLines,
+        hypothesisTest,
+        axis,
+        showLegend: rawPayload.showLegend !== undefined ? Boolean(rawPayload.showLegend) : seed.showLegend,
+        legendPos,
+        title: rawPayload.title !== undefined ? String(rawPayload.title) : seed.title,
+        showTitle: rawPayload.showTitle !== undefined ? Boolean(rawPayload.showTitle) : seed.showTitle,
+        dimCm,
+        fontSizePt: rawPayload.fontSizePt !== undefined ? Number(rawPayload.fontSizePt) : seed.fontSizePt,
+        bwExamMode,
+        patternSpacing: rawPayload.patternSpacing !== undefined ? Number(rawPayload.patternSpacing) : seed.patternSpacing,
+        patternStrokeWidth: rawPayload.patternStrokeWidth !== undefined ? Number(rawPayload.patternStrokeWidth) : seed.patternStrokeWidth
+      };
+    }
+
+    case 'unit-circle': {
+      const presetKey = rawPayload.preset || rawPayload.presetId;
+      let seed = JSON.parse(JSON.stringify(DEFAULT_UNIT_CIRCLE_STATE));
+      if (presetKey) {
+        const q = String(presetKey).toLowerCase();
+        const found =
+          UNIT_CIRCLE_PRESETS.find((p) => p.id.toLowerCase() === q) ||
+          UNIT_CIRCLE_PRESETS.find((p) => p.id.toLowerCase().includes(q) || p.name.toLowerCase().includes(q));
+        if (found) {
+          seed = JSON.parse(JSON.stringify(found.build()));
+        }
+      }
+
+      const axes = { ...seed.axes, ...(rawPayload.axes || {}) };
+      const quadrants = { ...seed.quadrants, ...(rawPayload.quadrants || {}) };
+      const standardPoints = {
+        ...seed.standardPoints,
+        ...(rawPayload.standardPoints || {}),
+        ...(rawPayload.angles && !presetKey && !rawPayload.standardPoints ? { enabled: false } : {}),
+        overrides: {
+          ...(seed.standardPoints?.overrides || {}),
+          ...(rawPayload.standardPoints?.overrides || {})
+        }
+      };
+      const angles = Array.isArray(rawPayload.angles)
+        ? rawPayload.angles.map((a: any, idx: number) =>
+            makeBaseAngle({
+              ...(seed.angles?.[idx] || {}),
+              ...a,
+              id: a.id || `ang-${idx + 1}`,
+              name: a.name || `Angle ${a.deg ?? 0}°`
+            })
+          )
+        : seed.angles;
+      const guides = Array.isArray(rawPayload.guides)
+        ? rawPayload.guides.map((g: any, idx: number) => ({
+            id: g.id || `g-${idx + 1}`,
+            func: g.func || 'sin',
+            value: Number(g.value ?? 0.5),
+            valueLabel: g.valueLabel !== undefined ? String(g.valueLabel) : `${g.value ?? 0.5}`,
+            color: g.color || '#dc2626',
+            lineStyle: g.lineStyle || 'dashed',
+            showIntersections: g.showIntersections !== false,
+            showLabel: g.showLabel !== false,
+            visible: g.visible !== false
+          }))
+        : seed.guides;
+      const dimCm = { ...seed.dimCm, ...(rawPayload.dimCm || {}) };
+      const legendPos = { ...seed.legendPos, ...(rawPayload.legendPos || {}) };
+
+      return {
+        ...seed,
+        presetId: rawPayload.presetId || rawPayload.preset || seed.presetId,
+        axes,
+        quadrants,
+        standardPoints,
+        angles,
+        guides,
+        title: rawPayload.title !== undefined ? String(rawPayload.title) : seed.title,
+        showTitle: rawPayload.showTitle !== undefined ? Boolean(rawPayload.showTitle) : seed.showTitle,
+        showLegend: rawPayload.showLegend !== undefined ? Boolean(rawPayload.showLegend) : seed.showLegend,
+        legendPos,
+        dimCm,
+        fontSizePt: rawPayload.fontSizePt !== undefined ? Number(rawPayload.fontSizePt) : seed.fontSizePt,
+        circleRadiusScale: rawPayload.circleRadiusScale !== undefined ? Number(rawPayload.circleRadiusScale) : seed.circleRadiusScale,
+        circleStrokeWidth: rawPayload.circleStrokeWidth !== undefined ? Number(rawPayload.circleStrokeWidth) : seed.circleStrokeWidth,
+        circleColor: rawPayload.circleColor !== undefined ? String(rawPayload.circleColor) : seed.circleColor,
+        bwExamMode: rawPayload.bwExamMode !== undefined ? Boolean(rawPayload.bwExamMode) : seed.bwExamMode,
+        patternSpacing: rawPayload.patternSpacing !== undefined ? Number(rawPayload.patternSpacing) : seed.patternSpacing,
+        patternStrokeWidth: rawPayload.patternStrokeWidth !== undefined ? Number(rawPayload.patternStrokeWidth) : seed.patternStrokeWidth
+      };
     }
   }
 

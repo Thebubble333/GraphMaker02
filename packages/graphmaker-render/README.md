@@ -1,6 +1,6 @@
 # graphmaker-render
 
-Standalone headless CLI renderer for **GraphMaker Suite** (all 18 mathematical graphing, statistics, and discrete diagram tools).
+Standalone headless CLI renderer for **GraphMaker Suite** (all 20 mathematical graphing, statistics, and discrete diagram tools).
 Uses `@resvg/resvg-wasm` (pure WebAssembly + bundled Liberation fonts), so it runs anywhere Node.js 18+ runs with **zero browser and zero native binaries**.
 
 ## Quick Start
@@ -18,7 +18,7 @@ cat payload.json | npx graphmaker-render --tool function-grapher --out graph.png
 # Generate an editable GitHub Pages deep link
 npx graphmaker-render --tool function-grapher --config payload.json --format url
 
-# List all 18 tool slugs
+# List all 20 tool slugs
 npx graphmaker-render --list
 ```
 

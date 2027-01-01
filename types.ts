@@ -16,7 +16,6 @@ export enum Page {
   NumberLine = 'Number Line',
   VisualQuartiles = 'Visual Quartiles',
   StemAndLeaf = 'Stem & Leaf',
-  TrigSpiral = 'Trig Spiral',
   ShapeBuilder = 'Shape Builder',
   PieCharts = 'Pie Charts',
   SegmentedBars = 'Segmented Bars',

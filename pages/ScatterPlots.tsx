@@ -492,6 +492,10 @@ const ScatterPlots: React.FC = () => {
             onExportPNG={handleExportPNG} onCopy={handleCopy} isCopied={isCopied} onExportSVG={handleExportSVG}
             canUndo={canUndo} canRedo={canRedo} onUndo={undo} onRedo={redo}
             onExportState={exportState} onImportState={importState}
+            onClearAll={() => {
+                recordNow();
+                setPoints([]);
+            }}
             onResetDefaultSettings={handleResetDefaults}
         />
       </header>

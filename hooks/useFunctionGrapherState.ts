@@ -713,7 +713,14 @@ export const useFunctionGrapherState = () => {
       currentState: historyState,
       onRestore: (restored) => {
           if (!restored) return;
-          if (restored.config) setConfig({ ...CARTESIAN_CONFIG, axisLabels: ["$x$", "$y$"], offsetXAxisNumY: 3, ...restored.config });
+          if (restored.config) {
+              setConfig({
+                  ...CARTESIAN_CONFIG,
+                  ...restored.config,
+                  axisLabels: restored.config.axisLabels ?? ["$x$", "$y$"],
+                  offsetXAxisNumY: restored.config.offsetXAxisNumY ?? 3
+              });
+          }
           if (restored.functions) setFunctions(restored.functions);
           if (restored.points) setPoints(restored.points);
           if (restored.arrows) setArrows(restored.arrows);

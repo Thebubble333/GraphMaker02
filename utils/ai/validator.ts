@@ -237,6 +237,13 @@ export function validateToolPayload(
   } else if (spec.slug === 'inequality-grapher' && Array.isArray(payload.inequalities)) {
     payload.inequalities.forEach((inq: any, idx: number) => {
       if (inq?.type !== 'complex' && inq?.type !== 'linear') {
+        if (!inq?.operator) {
+          issues.push({
+            severity: 'error',
+            path: `inequalities[${idx}].operator`,
+            message: `Missing required field "operator" in inequalities[${idx}] (expected <, <=, >, >=, or =).`
+          });
+        }
         checkMathExpr(inq?.expression, `inequalities[${idx}].expression`, issues, false);
       }
     });

@@ -1,6 +1,6 @@
 # Using GraphMaker Suite with AI (Zero Server Cost)
 
-GraphMaker Suite stays **100% free and static on GitHub Pages** with **zero visible changes to the website UI**, while giving AI assistants five ways to create, validate, and render editable graphs, clean MS-Word SVGs, and 300-DPI PNGs across all 18 tools.
+GraphMaker Suite stays **100% free and static on GitHub Pages** with **zero visible changes to the website UI**, while giving AI assistants five ways to create, validate, and render editable graphs, clean MS-Word SVGs, and 300-DPI PNGs across all 20 tools.
 
 ---
 
@@ -35,7 +35,7 @@ Payloads are strictly validated against each tool's schema by default — any un
 
 Every push to `main` automatically runs `npm run generate:ai` and publishes:
 - `https://thebubble333.github.io/GraphMaker02/llms.txt` — Compact guide with the live site URL, CLI commands, expression syntax, area-between-curves example, and gallery index.
-- `https://thebubble333.github.io/GraphMaker02/ai/<tool-slug>.json` — 18 small, strict (`additionalProperties: false`) per-tool schemas.
+- `https://thebubble333.github.io/GraphMaker02/ai/<tool-slug>.json` — 20 small, strict (`additionalProperties: false`) per-tool schemas.
 - `https://thebubble333.github.io/GraphMaker02/examples/index.json` + `.json`, `.svg`, `.svg.txt` (plain-text copy for text-only fetchers), and 300-DPI `.png` previews.
 
 If an AI-generated deep link ever contains a typo or invalid expression, the page displays a discreet warning banner with a **"Copy report for AI"** button. Normal visitors and valid deep links see nothing extra.

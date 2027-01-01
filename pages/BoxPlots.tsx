@@ -703,6 +703,9 @@ const BoxPlots: React.FC = () => {
             onExportPNG={handleExportPNG} onCopy={handleCopy} isCopied={isCopied} onExportSVG={handleExportSVG}
             onUndo={undo} onRedo={redo} canUndo={canUndo} canRedo={canRedo}
             onExportState={exportState} onImportState={importState}
+            onClearAll={() => {
+                setBoxPlots([]);
+            }}
             onResetDefaultSettings={handleResetDefaultSettings}
         />
       </header>
@@ -800,7 +803,7 @@ const BoxPlots: React.FC = () => {
                                           )}
                                       </div>
                                       <div className="flex items-center gap-2">
-                                          <Layers size={14} className="text-gray-400" title="Height Offset (Y-Pos)" />
+                                          <span title="Height Offset (Y-Pos)" className="inline-flex items-center text-gray-400"><Layers size={14} /></span>
                                           <input type="number" step="0.1" value={b.heightOffset} onChange={(e) => updateBoxPlot(b.id, { heightOffset: parseFloat(e.target.value) || 0 })} className="w-12 border rounded px-1 text-xs" title="Position (Y)" />
                                           <div className="w-px h-4 bg-gray-300 mx-1"></div>
                                           <span className="text-[10px] text-gray-500 font-bold" title="Box Thickness">↕</span>

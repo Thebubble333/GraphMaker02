@@ -4,6 +4,7 @@ import { SurdGenerator } from '../../utils/surd/SurdGenerator';
 import { SurdTuning, DEFAULT_TUNING, InterpolationParam } from '../../utils/surd/SurdTuning';
 import { SurdDiagnostics } from '../../utils/surd/SurdDiagnostics';
 import { Radical, RefreshCcw, Copy } from 'lucide-react';
+import { notifyProjectTransfer } from '../../utils/projectTransfer';
 
 const SurdTuningPage: React.FC = () => {
     const [tuning, setTuning] = useState<SurdTuning>(DEFAULT_TUNING);
@@ -43,9 +44,19 @@ const SurdTuningPage: React.FC = () => {
         }));
     };
 
-    const handleCopy = () => {
-        navigator.clipboard.writeText(JSON.stringify(tuning, null, 2));
-        alert("Configuration copied to clipboard!");
+    const handleCopy = async () => {
+        try {
+            await navigator.clipboard.writeText(JSON.stringify(tuning, null, 2));
+            notifyProjectTransfer({
+                type: 'success',
+                message: 'Copied surd tuning configuration to clipboard'
+            });
+        } catch {
+            notifyProjectTransfer({
+                type: 'error',
+                message: 'Could not copy to clipboard. Check browser clipboard permissions.'
+            });
+        }
     };
 
     // Render Param Control Group

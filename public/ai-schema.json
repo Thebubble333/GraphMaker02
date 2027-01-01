@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "GraphMaker Suite AI Payload Schema",
-  "description": "Strict JSON schemas (additionalProperties: false) for all 18 GraphMaker Suite tools. Individual small per-tool schemas are published at ai/<slug>.json.",
+  "description": "Strict JSON schemas (additionalProperties: false) for all 20 GraphMaker Suite tools. Individual small per-tool schemas are published at ai/<slug>.json.",
   "siteUrl": "https://thebubble333.github.io/GraphMaker02/",
   "deepLinkFormat": "https://thebubble333.github.io/GraphMaker02/?tool=<slug>&config=<URL_ENCODED_JSON>",
   "expressionSyntax": {
@@ -158,6 +158,21 @@
                 "label": {
                   "type": "string"
                 },
+                "showLabel": {
+                  "type": "boolean"
+                },
+                "customLabelOffset": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    }
+                  }
+                },
                 "color": {
                   "type": "string"
                 },
@@ -165,10 +180,86 @@
                   "type": "string",
                   "enum": [
                     "filled",
-                    "hollow"
-                  ]
+                    "hollow",
+                    "none"
+                  ],
+                  "description": "\"filled\", \"hollow\", or \"none\" for a standalone label with no dot."
                 },
                 "size": {
+                  "type": "number"
+                },
+                "visible": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "arrows": {
+            "type": "array",
+            "description": "Optional annotation arrows between labels, points, or coordinates.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "startX",
+                "startY",
+                "endX",
+                "endY"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "startX": {
+                  "type": [
+                    "number",
+                    "string"
+                  ]
+                },
+                "startY": {
+                  "type": [
+                    "number",
+                    "string"
+                  ]
+                },
+                "endX": {
+                  "type": [
+                    "number",
+                    "string"
+                  ]
+                },
+                "endY": {
+                  "type": [
+                    "number",
+                    "string"
+                  ]
+                },
+                "color": {
+                  "type": "string"
+                },
+                "strokeWidth": {
+                  "type": "number"
+                },
+                "lineType": {
+                  "type": "string",
+                  "enum": [
+                    "solid",
+                    "dashed",
+                    "dotted"
+                  ]
+                },
+                "headStyle": {
+                  "type": "string",
+                  "enum": [
+                    "end",
+                    "both",
+                    "none"
+                  ]
+                },
+                "headSize": {
+                  "type": "number"
+                },
+                "curve": {
                   "type": "number"
                 },
                 "visible": {
@@ -350,6 +441,22 @@
               "piYAxis": {
                 "type": "boolean"
               },
+              "exactXAxis": {
+                "type": "boolean",
+                "description": "Render X-axis tick labels as exact values (fractions, pi multiples, radicals)."
+              },
+              "exactYAxis": {
+                "type": "boolean",
+                "description": "Render Y-axis tick labels as exact values (fractions, pi multiples, radicals)."
+              },
+              "axisFractionStyle": {
+                "type": "string",
+                "enum": [
+                  "inline",
+                  "display"
+                ],
+                "description": "Sizing style for axis fraction labels: \"inline\" (compact) or \"display\" (full size)."
+              },
               "showZeroLabel": {
                 "type": "boolean",
                 "description": "Show or hide the origin 0/O label. When omitted, autoZeroLabel applies automatically (matching browser behavior)."
@@ -490,8 +597,7 @@
             "items": {
               "type": "object",
               "required": [
-                "expression",
-                "operator"
+                "expression"
               ],
               "properties": {
                 "type": {
@@ -590,6 +696,22 @@
               },
               "piYAxis": {
                 "type": "boolean"
+              },
+              "exactXAxis": {
+                "type": "boolean",
+                "description": "Render X-axis tick labels as exact values (fractions, pi multiples, radicals)."
+              },
+              "exactYAxis": {
+                "type": "boolean",
+                "description": "Render Y-axis tick labels as exact values (fractions, pi multiples, radicals)."
+              },
+              "axisFractionStyle": {
+                "type": "string",
+                "enum": [
+                  "inline",
+                  "display"
+                ],
+                "description": "Sizing style for axis fraction labels: \"inline\" (compact) or \"display\" (full size)."
               },
               "showZeroLabel": {
                 "type": "boolean",
@@ -790,6 +912,22 @@
               },
               "piYAxis": {
                 "type": "boolean"
+              },
+              "exactXAxis": {
+                "type": "boolean",
+                "description": "Render X-axis tick labels as exact values (fractions, pi multiples, radicals)."
+              },
+              "exactYAxis": {
+                "type": "boolean",
+                "description": "Render Y-axis tick labels as exact values (fractions, pi multiples, radicals)."
+              },
+              "axisFractionStyle": {
+                "type": "string",
+                "enum": [
+                  "inline",
+                  "display"
+                ],
+                "description": "Sizing style for axis fraction labels: \"inline\" (compact) or \"display\" (full size)."
               },
               "showZeroLabel": {
                 "type": "boolean",
@@ -1013,6 +1151,22 @@
               },
               "piYAxis": {
                 "type": "boolean"
+              },
+              "exactXAxis": {
+                "type": "boolean",
+                "description": "Render X-axis tick labels as exact values (fractions, pi multiples, radicals)."
+              },
+              "exactYAxis": {
+                "type": "boolean",
+                "description": "Render Y-axis tick labels as exact values (fractions, pi multiples, radicals)."
+              },
+              "axisFractionStyle": {
+                "type": "string",
+                "enum": [
+                  "inline",
+                  "display"
+                ],
+                "description": "Sizing style for axis fraction labels: \"inline\" (compact) or \"display\" (full size)."
               },
               "showZeroLabel": {
                 "type": "boolean",
@@ -1254,6 +1408,22 @@
               "piYAxis": {
                 "type": "boolean"
               },
+              "exactXAxis": {
+                "type": "boolean",
+                "description": "Render X-axis tick labels as exact values (fractions, pi multiples, radicals)."
+              },
+              "exactYAxis": {
+                "type": "boolean",
+                "description": "Render Y-axis tick labels as exact values (fractions, pi multiples, radicals)."
+              },
+              "axisFractionStyle": {
+                "type": "string",
+                "enum": [
+                  "inline",
+                  "display"
+                ],
+                "description": "Sizing style for axis fraction labels: \"inline\" (compact) or \"display\" (full size)."
+              },
               "showZeroLabel": {
                 "type": "boolean",
                 "description": "Show or hide the origin 0/O label. When omitted, autoZeroLabel applies automatically (matching browser behavior)."
@@ -1458,6 +1628,22 @@
               },
               "piYAxis": {
                 "type": "boolean"
+              },
+              "exactXAxis": {
+                "type": "boolean",
+                "description": "Render X-axis tick labels as exact values (fractions, pi multiples, radicals)."
+              },
+              "exactYAxis": {
+                "type": "boolean",
+                "description": "Render Y-axis tick labels as exact values (fractions, pi multiples, radicals)."
+              },
+              "axisFractionStyle": {
+                "type": "string",
+                "enum": [
+                  "inline",
+                  "display"
+                ],
+                "description": "Sizing style for axis fraction labels: \"inline\" (compact) or \"display\" (full size)."
               },
               "showZeroLabel": {
                 "type": "boolean",
@@ -1944,6 +2130,22 @@
               "piYAxis": {
                 "type": "boolean"
               },
+              "exactXAxis": {
+                "type": "boolean",
+                "description": "Render X-axis tick labels as exact values (fractions, pi multiples, radicals)."
+              },
+              "exactYAxis": {
+                "type": "boolean",
+                "description": "Render Y-axis tick labels as exact values (fractions, pi multiples, radicals)."
+              },
+              "axisFractionStyle": {
+                "type": "string",
+                "enum": [
+                  "inline",
+                  "display"
+                ],
+                "description": "Sizing style for axis fraction labels: \"inline\" (compact) or \"display\" (full size)."
+              },
               "showZeroLabel": {
                 "type": "boolean",
                 "description": "Show or hide the origin 0/O label. When omitted, autoZeroLabel applies automatically (matching browser behavior)."
@@ -2195,6 +2397,22 @@
               "piYAxis": {
                 "type": "boolean"
               },
+              "exactXAxis": {
+                "type": "boolean",
+                "description": "Render X-axis tick labels as exact values (fractions, pi multiples, radicals)."
+              },
+              "exactYAxis": {
+                "type": "boolean",
+                "description": "Render Y-axis tick labels as exact values (fractions, pi multiples, radicals)."
+              },
+              "axisFractionStyle": {
+                "type": "string",
+                "enum": [
+                  "inline",
+                  "display"
+                ],
+                "description": "Sizing style for axis fraction labels: \"inline\" (compact) or \"display\" (full size)."
+              },
               "showZeroLabel": {
                 "type": "boolean",
                 "description": "Show or hide the origin 0/O label. When omitted, autoZeroLabel applies automatically (matching browser behavior)."
@@ -2397,6 +2615,22 @@
               },
               "piYAxis": {
                 "type": "boolean"
+              },
+              "exactXAxis": {
+                "type": "boolean",
+                "description": "Render X-axis tick labels as exact values (fractions, pi multiples, radicals)."
+              },
+              "exactYAxis": {
+                "type": "boolean",
+                "description": "Render Y-axis tick labels as exact values (fractions, pi multiples, radicals)."
+              },
+              "axisFractionStyle": {
+                "type": "string",
+                "enum": [
+                  "inline",
+                  "display"
+                ],
+                "description": "Sizing style for axis fraction labels: \"inline\" (compact) or \"display\" (full size)."
               },
               "showZeroLabel": {
                 "type": "boolean",
@@ -3000,8 +3234,20 @@
                 "latex"
               ],
               "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
                 "latex": {
                   "type": "string"
+                },
+                "boxSettings": {
+                  "type": "object"
+                },
+                "boxOverrides": {
+                  "type": "object"
                 }
               },
               "additionalProperties": false
@@ -3034,6 +3280,1069 @@
           "$\\frac{\\box}{5} = \\frac{12}{15}$"
         ],
         "fontSizePt": 12
+      }
+    },
+    "normal-distributions": {
+      "name": "Normal Distributions",
+      "category": "statistics",
+      "description": "Render publication-ready normal distribution bell curves with shaded probability regions, the 68-95-99.7% empirical rule, dual z/x axes, confidence intervals, and hypothesis testing (alpha/beta/power).",
+      "schemaUrl": "https://thebubble333.github.io/GraphMaker02/ai/normal-distributions.json",
+      "defaultWidthCm": 15,
+      "defaultHeightCm": 8.5,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "preset": {
+            "type": "string",
+            "description": "Preset ID or name e.g. \"general-empirical-symbolic\", \"general-empirical-numeric\", \"methods-central\", \"methods-inverse-k\", \"methods-two-tailed\", \"methods-compare-two\", \"spesh-ht-one-tail\", \"spesh-ht-two-tail\", \"spesh-pvalue\", \"spesh-ci\""
+          },
+          "presetId": {
+            "type": "string"
+          },
+          "mean": {
+            "type": "number",
+            "description": "Shorthand mean (μ) for Curve 1"
+          },
+          "sd": {
+            "type": "number",
+            "description": "Shorthand standard deviation (σ) for Curve 1"
+          },
+          "curves": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "enum": [
+                    "c1",
+                    "c2"
+                  ]
+                },
+                "enabled": {
+                  "type": "boolean"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "mean": {
+                  "type": "number"
+                },
+                "sd": {
+                  "type": "number"
+                },
+                "useSampleSize": {
+                  "type": "boolean"
+                },
+                "sampleSize": {
+                  "type": "number"
+                },
+                "color": {
+                  "type": "string"
+                },
+                "strokeWidth": {
+                  "type": "number"
+                },
+                "lineStyle": {
+                  "type": "string",
+                  "enum": [
+                    "solid",
+                    "dashed",
+                    "dotted"
+                  ]
+                },
+                "showMeanLine": {
+                  "type": "boolean"
+                },
+                "meanLineStyle": {
+                  "type": "string",
+                  "enum": [
+                    "solid",
+                    "dashed",
+                    "dotted"
+                  ]
+                },
+                "label": {
+                  "type": "string"
+                },
+                "showLabel": {
+                  "type": "boolean"
+                },
+                "labelOffset": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "visible": {
+                  "type": "boolean"
+                },
+                "curveTarget": {
+                  "type": "string",
+                  "enum": [
+                    "c1",
+                    "c2",
+                    "overlap"
+                  ]
+                },
+                "regionType": {
+                  "type": "string",
+                  "enum": [
+                    "left",
+                    "right",
+                    "between",
+                    "symmetric",
+                    "two-tailed"
+                  ]
+                },
+                "boundMode": {
+                  "type": "string",
+                  "enum": [
+                    "x",
+                    "z",
+                    "prob"
+                  ]
+                },
+                "a": {
+                  "type": "number"
+                },
+                "b": {
+                  "type": "number"
+                },
+                "prob": {
+                  "type": "number"
+                },
+                "symmetricTwoTail": {
+                  "type": "boolean"
+                },
+                "color": {
+                  "type": "string"
+                },
+                "opacity": {
+                  "type": "number"
+                },
+                "pattern": {
+                  "type": "string",
+                  "enum": [
+                    "solid",
+                    "stripes-right",
+                    "stripes-left",
+                    "crosshatch",
+                    "dots"
+                  ]
+                },
+                "showBoundaryLines": {
+                  "type": "boolean"
+                },
+                "boundaryLineStyle": {
+                  "type": "string",
+                  "enum": [
+                    "solid",
+                    "dashed",
+                    "dotted"
+                  ]
+                },
+                "boundaryFullHeight": {
+                  "type": "boolean"
+                },
+                "labelMode": {
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "exact-dec",
+                    "exact-pct",
+                    "empirical-pct",
+                    "custom"
+                  ]
+                },
+                "labelDecimals": {
+                  "type": "integer"
+                },
+                "customLabel": {
+                  "type": "string"
+                },
+                "labelPlacement": {
+                  "type": "string",
+                  "enum": [
+                    "inside",
+                    "callout"
+                  ]
+                },
+                "labelOffset": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "labelOffsetRight": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "calloutTargetOffset": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "showInLegend": {
+                  "type": "boolean"
+                },
+                "legendLabel": {
+                  "type": "string"
+                },
+                "boundLabelA": {
+                  "type": "string"
+                },
+                "boundLabelB": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "empirical": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "show68": {
+                "type": "boolean"
+              },
+              "show95": {
+                "type": "boolean"
+              },
+              "show997": {
+                "type": "boolean"
+              },
+              "position": {
+                "type": "string",
+                "enum": [
+                  "above",
+                  "below"
+                ]
+              },
+              "style": {
+                "type": "string",
+                "enum": [
+                  "arrows",
+                  "braces"
+                ]
+              },
+              "showBandPercentages": {
+                "type": "boolean"
+              },
+              "showSdDividers": {
+                "type": "boolean"
+              },
+              "selectedBands": {
+                "type": "array",
+                "items": {
+                  "type": "boolean"
+                }
+              },
+              "bandShadeColor": {
+                "type": "string"
+              },
+              "bandShadeOpacity": {
+                "type": "number"
+              },
+              "bandShadePattern": {
+                "type": "string",
+                "enum": [
+                  "solid",
+                  "stripes-right",
+                  "stripes-left",
+                  "crosshatch",
+                  "dots"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "brackets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "a": {
+                  "type": "number"
+                },
+                "b": {
+                  "type": "number"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "position": {
+                  "type": "string",
+                  "enum": [
+                    "above",
+                    "below"
+                  ]
+                },
+                "tier": {
+                  "type": "number"
+                },
+                "style": {
+                  "type": "string",
+                  "enum": [
+                    "arrows",
+                    "braces"
+                  ]
+                },
+                "color": {
+                  "type": "string"
+                },
+                "visible": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "verticalLines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "x": {
+                  "type": "number"
+                },
+                "tickLabel": {
+                  "type": "string"
+                },
+                "topLabel": {
+                  "type": "string"
+                },
+                "color": {
+                  "type": "string"
+                },
+                "lineStyle": {
+                  "type": "string",
+                  "enum": [
+                    "solid",
+                    "dashed",
+                    "dotted"
+                  ]
+                },
+                "fullHeight": {
+                  "type": "boolean"
+                },
+                "visible": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "hypothesisTest": {
+            "type": "object",
+            "properties": {
+              "active": {
+                "type": "boolean"
+              },
+              "tail": {
+                "type": "string",
+                "enum": [
+                  "right",
+                  "left",
+                  "two-tailed"
+                ]
+              },
+              "alpha": {
+                "type": "number"
+              },
+              "useManualCritical": {
+                "type": "boolean"
+              },
+              "criticalValue": {
+                "type": "number"
+              },
+              "criticalValueUpper": {
+                "type": "number"
+              },
+              "showAlpha": {
+                "type": "boolean"
+              },
+              "showBeta": {
+                "type": "boolean"
+              },
+              "showPower": {
+                "type": "boolean"
+              },
+              "showRetention": {
+                "type": "boolean"
+              },
+              "showDecisionBrackets": {
+                "type": "boolean"
+              },
+              "criticalLabel": {
+                "type": "string"
+              },
+              "criticalLabelUpper": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "axis": {
+            "type": "object",
+            "properties": {
+              "tickMode": {
+                "type": "string",
+                "enum": [
+                  "sd-numeric",
+                  "sd-symbolic",
+                  "sd-z",
+                  "sd-blanks",
+                  "key-only",
+                  "none"
+                ]
+              },
+              "showDualZRow": {
+                "type": "boolean"
+              },
+              "showAxisArrows": {
+                "type": "boolean"
+              },
+              "xAxisLabel": {
+                "type": "string"
+              },
+              "showXAxisLabel": {
+                "type": "boolean"
+              },
+              "showYAxis": {
+                "type": "boolean"
+              },
+              "yAxisPosition": {
+                "type": "string",
+                "enum": [
+                  "zero",
+                  "left"
+                ]
+              },
+              "yAxisLabel": {
+                "type": "string"
+              },
+              "showYAxisTicks": {
+                "type": "boolean"
+              },
+              "tickDecimals": {
+                "type": "integer"
+              },
+              "showBoundaryTicks": {
+                "type": "boolean"
+              },
+              "showMeanTicks": {
+                "type": "boolean"
+              },
+              "tickOverrides": {
+                "type": "object"
+              }
+            },
+            "additionalProperties": false
+          },
+          "scalingMode": {
+            "type": "string",
+            "enum": [
+              "auto-fit",
+              "true-pdf"
+            ]
+          },
+          "autoXRange": {
+            "type": "boolean"
+          },
+          "xMin": {
+            "type": "number"
+          },
+          "xMax": {
+            "type": "number"
+          },
+          "showLegend": {
+            "type": "boolean"
+          },
+          "legendPos": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": false
+          },
+          "title": {
+            "type": "string"
+          },
+          "showTitle": {
+            "type": "boolean"
+          },
+          "dimCm": {
+            "type": "object",
+            "properties": {
+              "width": {
+                "type": "number"
+              },
+              "height": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": false
+          },
+          "fontSizePt": {
+            "type": "number"
+          },
+          "bwExamMode": {
+            "type": "boolean"
+          },
+          "patternSpacing": {
+            "type": "number"
+          },
+          "patternStrokeWidth": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false
+      },
+      "example": {
+        "preset": "methods-central",
+        "mean": 50,
+        "sd": 8,
+        "regions": [
+          {
+            "regionType": "between",
+            "a": 42,
+            "b": 62,
+            "color": "#60a5fa",
+            "opacity": 0.45,
+            "labelMode": "exact-dec",
+            "labelDecimals": 4
+          }
+        ]
+      }
+    },
+    "unit-circle": {
+      "name": "Unit Circle",
+      "category": "cartesian",
+      "description": "Render interactive unit circle diagrams with exact surd coordinates, radians/degrees, ASTC quadrant signs, reference right triangles, cos/sin/tan projections, trig guide lines, and multi-revolution spiral arcs.",
+      "schemaUrl": "https://thebubble333.github.io/GraphMaker02/ai/unit-circle.json",
+      "defaultWidthCm": 13.5,
+      "defaultHeightCm": 12.6,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "preset": {
+            "type": "string",
+            "description": "Preset ID or name e.g. \"methods-full-reference\", \"yr10-reference-triangle\", \"yr10-astc-quadrants\", \"yr10-blank-worksheet\", \"yr10-first-quadrant\", \"methods-solve-sin\", \"methods-symmetry-identities\", \"methods-tangent-projection\", \"spesh-multi-revolution\", \"methods-exam-unknown-p\""
+          },
+          "presetId": {
+            "type": "string"
+          },
+          "axes": {
+            "type": "object",
+            "properties": {
+              "showAxes": {
+                "type": "boolean"
+              },
+              "showAxisArrows": {
+                "type": "boolean"
+              },
+              "xAxisLabel": {
+                "type": "string"
+              },
+              "yAxisLabel": {
+                "type": "string"
+              },
+              "showOriginLabel": {
+                "type": "boolean"
+              },
+              "originLabel": {
+                "type": "string"
+              },
+              "showUnitTicks": {
+                "type": "boolean"
+              },
+              "gridMode": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "half",
+                  "quarter"
+                ]
+              },
+              "showRadiusLabel": {
+                "type": "boolean"
+              },
+              "radiusLabel": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "quadrants": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "scheme": {
+                "type": "string",
+                "enum": [
+                  "astc-letters",
+                  "astc-words",
+                  "astc-trig",
+                  "cast-letters",
+                  "cast-words",
+                  "roman",
+                  "q-num",
+                  "signs-only"
+                ]
+              },
+              "placement": {
+                "type": "string",
+                "enum": [
+                  "inside",
+                  "corners"
+                ]
+              },
+              "showSigns": {
+                "type": "boolean"
+              },
+              "showRomanNumerals": {
+                "type": "boolean"
+              },
+              "shadeQuadrants": {
+                "type": "boolean"
+              },
+              "opacity": {
+                "type": "number"
+              },
+              "fontSizeScale": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": false
+          },
+          "standardPoints": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "activeIndices": {
+                "type": "array",
+                "items": {
+                  "type": "boolean"
+                }
+              },
+              "coordinateMode": {
+                "type": "string",
+                "enum": [
+                  "exact-rational",
+                  "exact-unrational",
+                  "decimal",
+                  "blanks",
+                  "none"
+                ]
+              },
+              "angleMode": {
+                "type": "string",
+                "enum": [
+                  "radians",
+                  "degrees",
+                  "both",
+                  "blanks",
+                  "none"
+                ]
+              },
+              "radianRange": {
+                "type": "string",
+                "enum": [
+                  "0-2pi",
+                  "negpi-pi"
+                ]
+              },
+              "anglePlacement": {
+                "type": "string",
+                "enum": [
+                  "inside",
+                  "outside"
+                ]
+              },
+              "showSpokes": {
+                "type": "boolean"
+              },
+              "spokeStyle": {
+                "type": "string",
+                "enum": [
+                  "solid",
+                  "dashed",
+                  "dotted"
+                ]
+              },
+              "showDots": {
+                "type": "boolean"
+              },
+              "showTicks": {
+                "type": "boolean"
+              },
+              "showTanRim": {
+                "type": "boolean"
+              },
+              "overrides": {
+                "type": "object"
+              }
+            },
+            "additionalProperties": false
+          },
+          "angles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "visible": {
+                  "type": "boolean"
+                },
+                "deg": {
+                  "type": "number"
+                },
+                "color": {
+                  "type": "string"
+                },
+                "showRay": {
+                  "type": "boolean"
+                },
+                "rayStyle": {
+                  "type": "string",
+                  "enum": [
+                    "solid",
+                    "dashed",
+                    "dotted"
+                  ]
+                },
+                "showPoint": {
+                  "type": "boolean"
+                },
+                "pointPrefix": {
+                  "type": "string"
+                },
+                "pointLabelMode": {
+                  "type": "string",
+                  "enum": [
+                    "exact-rational",
+                    "exact-unrational",
+                    "symbolic-trig",
+                    "decimal",
+                    "custom",
+                    "blank",
+                    "none"
+                  ]
+                },
+                "customPointLabel": {
+                  "type": "string"
+                },
+                "pointLabelOffset": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "showAngleArc": {
+                  "type": "boolean"
+                },
+                "arcRadiusFrac": {
+                  "type": "number"
+                },
+                "arcArrow": {
+                  "type": "boolean"
+                },
+                "arcLabelMode": {
+                  "type": "string",
+                  "enum": [
+                    "radians",
+                    "degrees",
+                    "both",
+                    "theta",
+                    "custom",
+                    "none"
+                  ]
+                },
+                "customArcLabel": {
+                  "type": "string"
+                },
+                "arcLabelOffset": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "showRefTriangle": {
+                  "type": "boolean"
+                },
+                "triangleFillOpacity": {
+                  "type": "number"
+                },
+                "trianglePattern": {
+                  "type": "string",
+                  "enum": [
+                    "solid",
+                    "stripes-right",
+                    "stripes-left",
+                    "dots"
+                  ]
+                },
+                "showRightAngleMark": {
+                  "type": "boolean"
+                },
+                "showRefAngleArc": {
+                  "type": "boolean"
+                },
+                "refAngleLabelMode": {
+                  "type": "string",
+                  "enum": [
+                    "auto-rad",
+                    "auto-deg",
+                    "alpha",
+                    "custom",
+                    "none"
+                  ]
+                },
+                "customRefAngleLabel": {
+                  "type": "string"
+                },
+                "showTriangleSides": {
+                  "type": "boolean"
+                },
+                "sideLabelMode": {
+                  "type": "string",
+                  "enum": [
+                    "exact-rational",
+                    "exact-unrational",
+                    "symbolic",
+                    "lengths-positive",
+                    "custom"
+                  ]
+                },
+                "customCosLabel": {
+                  "type": "string"
+                },
+                "customSinLabel": {
+                  "type": "string"
+                },
+                "customHypLabel": {
+                  "type": "string"
+                },
+                "showHypLabel": {
+                  "type": "boolean"
+                },
+                "showCosProjection": {
+                  "type": "boolean"
+                },
+                "showSinProjection": {
+                  "type": "boolean"
+                },
+                "showDropToXAxis": {
+                  "type": "boolean"
+                },
+                "showDropToYAxis": {
+                  "type": "boolean"
+                },
+                "showAxisProjTicks": {
+                  "type": "boolean"
+                },
+                "showTanProjection": {
+                  "type": "boolean"
+                },
+                "showSecLabel": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "guides": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "func": {
+                  "type": "string",
+                  "enum": [
+                    "sin",
+                    "cos",
+                    "tan"
+                  ]
+                },
+                "value": {
+                  "type": "number"
+                },
+                "valueLabel": {
+                  "type": "string"
+                },
+                "color": {
+                  "type": "string"
+                },
+                "lineStyle": {
+                  "type": "string",
+                  "enum": [
+                    "solid",
+                    "dashed",
+                    "dotted"
+                  ]
+                },
+                "showIntersections": {
+                  "type": "boolean"
+                },
+                "showLabel": {
+                  "type": "boolean"
+                },
+                "visible": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "showTitle": {
+            "type": "boolean"
+          },
+          "showLegend": {
+            "type": "boolean"
+          },
+          "legendPos": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": false
+          },
+          "dimCm": {
+            "type": "object",
+            "properties": {
+              "width": {
+                "type": "number"
+              },
+              "height": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": false
+          },
+          "fontSizePt": {
+            "type": "number"
+          },
+          "circleRadiusScale": {
+            "type": "number"
+          },
+          "circleStrokeWidth": {
+            "type": "number"
+          },
+          "circleColor": {
+            "type": "string"
+          },
+          "bwExamMode": {
+            "type": "boolean"
+          },
+          "patternSpacing": {
+            "type": "number"
+          },
+          "patternStrokeWidth": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false
+      },
+      "example": {
+        "preset": "yr10-reference-triangle",
+        "angles": [
+          {
+            "deg": 120,
+            "color": "#2563eb",
+            "showRefTriangle": true,
+            "showTriangleSides": true,
+            "showCosProjection": true,
+            "showSinProjection": true
+          }
+        ]
       }
     }
   }

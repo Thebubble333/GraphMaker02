@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { BaseGraphEngine } from '../../utils/graphBase';
 import { renderFunctionPlots } from '../../utils/graphRenderers';
 import { GLOBAL_CONFIG } from '../../config/graphDefaults';
@@ -10,6 +10,7 @@ import * as math from 'mathjs';
 import { GraphToolbar } from '../../components/GraphToolbar';
 import { useGraphInteraction } from '../../hooks/useGraphInteraction';
 import { useUISettings } from '../../hooks/useUISettings';
+import { notifyProjectTransfer } from '../../utils/projectTransfer';
 
 // --- Extracted Components (Prevents Remounting/Scroll Reset) ---
 
@@ -62,6 +63,14 @@ const Calibration: React.FC = () => {
     const [activeTab, setActiveTab] = useState<'ui' | 'canvas' | 'style' | 'axis' | 'content'>('ui');
     const { settings: uiSettings, defaults: uiDefaults, updateSetting: updateUiSetting, resetToDefaults: resetUiDefaults } = useUISettings();
     const [copiedUiCode, setCopiedUiCode] = useState(false);
+    const [confirmReset, setConfirmReset] = useState(false);
+    const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    useEffect(() => {
+        return () => {
+            if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+        };
+    }, []);
     
     // 3. Canvas State (Synced with Config)
     const [dimCm, setDimCm] = useState({ width: 12, height: 12 });
@@ -152,21 +161,41 @@ const Calibration: React.FC = () => {
         return d;
     }, [config]);
 
-    const handleCopy = () => {
+    const handleCopy = async () => {
         const text = JSON.stringify(diff, null, 2);
-        navigator.clipboard.writeText(text);
-        alert(`Copied changes to clipboard:\n${text}`);
+        try {
+            await navigator.clipboard.writeText(text);
+            notifyProjectTransfer({
+                type: 'success',
+                message: `Copied ${Object.keys(diff).length} config change${Object.keys(diff).length === 1 ? '' : 's'} to clipboard`
+            });
+        } catch {
+            notifyProjectTransfer({
+                type: 'error',
+                message: 'Could not copy to clipboard. Check browser clipboard permissions.'
+            });
+        }
     };
 
     const handleReset = () => {
-        if(confirm("Reset all changes to original Global Defaults?")) {
-            setConfig({
-                ...GLOBAL_CONFIG,
-                layoutMode: 'fixed',
-                targetWidth: Math.round(dimCm.width * CM_TO_PX),
-                targetHeight: Math.round(dimCm.height * CM_TO_PX)
-            });
+        if (!confirmReset) {
+            setConfirmReset(true);
+            if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+            resetTimerRef.current = setTimeout(() => setConfirmReset(false), 4000);
+            return;
         }
+        if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+        setConfirmReset(false);
+        setConfig({
+            ...GLOBAL_CONFIG,
+            layoutMode: 'fixed',
+            targetWidth: Math.round(dimCm.width * CM_TO_PX),
+            targetHeight: Math.round(dimCm.height * CM_TO_PX)
+        });
+        notifyProjectTransfer({
+            type: 'success',
+            message: 'Reset calibration settings to global defaults'
+        });
     };
 
     // Render Debug Overlay
@@ -204,8 +233,13 @@ const Calibration: React.FC = () => {
                     <h1 className="text-sm font-bold flex items-center gap-2">
                         <Ruler size={16} className="text-blue-500"/> Global Calibration
                     </h1>
-                    <button onClick={handleReset} className="text-gray-500 hover:text-red-500" title="Reset to Defaults">
+                    <button
+                        onClick={handleReset}
+                        className={`flex items-center gap-1 rounded px-1.5 py-1 text-[10px] font-semibold transition-colors ${confirmReset ? 'bg-red-600 text-white hover:bg-red-500' : 'text-gray-500 hover:text-red-500'}`}
+                        title={confirmReset ? 'Click again to confirm reset' : 'Reset to Defaults'}
+                    >
                         <RefreshCw size={14}/>
+                        {confirmReset && <span>Confirm Reset?</span>}
                     </button>
                 </div>
 

@@ -1,7 +1,10 @@
 
 import React from 'react';
+import * as math from 'mathjs';
 import { InequalityDef, FeaturePoint, InequalityType } from '../../types';
-import { Plus, Trash2, Eye, EyeOff, RefreshCcw, Type } from 'lucide-react';
+import { Plus, Trash2, Eye, EyeOff, RefreshCcw, Type, AlertCircle } from 'lucide-react';
+import { parseAdvancedInequality, preprocessMathExpression } from '../../utils/mathAnalysis';
+import { parseComplexLocus } from '../../utils/renderers/complexLoci';
 
 interface InequalityListProps {
   inequalities: InequalityDef[];
@@ -57,6 +60,52 @@ export const InequalityList: React.FC<InequalityListProps> = ({
         <div className="p-2 space-y-2">
             {inequalities.map(ineq => {
                 const isHighlighted = highlightedId === `ineq-${ineq.id}`;
+                const trimmed = ineq.expression.trim();
+                const parsedComplex = ineq.type === 'complex' && trimmed ? parseComplexLocus(trimmed) : null;
+                const parsedLinear = ineq.type === 'linear' && trimmed ? parseAdvancedInequality(trimmed) : [];
+                let isValid = true;
+                let invalidHint = 'Check expression syntax';
+                if (trimmed) {
+                    if (ineq.type === 'linear') {
+                        isValid = parsedLinear.length > 0;
+                        invalidHint = 'Try e.g. 2x + y <= 6 or 1 < x + y < 5';
+                    } else if (ineq.type === 'complex') {
+                        isValid = parsedComplex !== null;
+                        invalidHint = 'Try e.g. |z-1| < 2, |z-1| <= |z-3|, or Arg(z) = pi/4';
+                    } else {
+                        try {
+                            const { plotExpression } = preprocessMathExpression(trimmed);
+                            if (!plotExpression.trim()) {
+                                isValid = false;
+                            } else {
+                                math.compile(plotExpression);
+                            }
+                        } catch {
+                            isValid = false;
+                        }
+                        invalidHint = ineq.type === 'x' ? 'Enter a valid x value or expression' : 'Check expression syntax (e.g. matching parentheses)';
+                    }
+                }
+
+                let boundaryLabel: string;
+                if (ineq.type === 'linear') {
+                    boundaryLabel = 'Sandwich / Linear Mode';
+                } else if (ineq.type === 'complex') {
+                    if (!parsedComplex) {
+                        boundaryLabel = 'Complex Locus Mode';
+                    } else if (parsedComplex.type === 'sector' && parsedComplex.operator1 && parsedComplex.operator2) {
+                        const s1 = parsedComplex.operator1 === '<' ? 'Dashed' : 'Solid';
+                        const s2 = parsedComplex.operator2 === '<' ? 'Dashed' : 'Solid';
+                        boundaryLabel = s1 === s2 ? `${s1} Boundaries` : `${s1} / ${s2} Boundaries`;
+                    } else if (parsedComplex.operator === '=') {
+                        boundaryLabel = 'Solid Locus';
+                    } else {
+                        boundaryLabel = ['<', '>'].includes(parsedComplex.operator) ? 'Dashed Boundary' : 'Solid Boundary';
+                    }
+                } else {
+                    boundaryLabel = ['<', '>'].includes(ineq.operator) ? 'Dashed Boundary' : 'Solid Boundary';
+                }
+
                 return (
                     <div
                         key={ineq.id}
@@ -95,7 +144,11 @@ export const InequalityList: React.FC<InequalityListProps> = ({
                                 value={ineq.expression}
                                 onChange={(e) => onUpdate(ineq.id, { expression: e.target.value })}
                                 placeholder={ineq.type === 'complex' ? '|z-1|<2 or Arg(z)=pi/4' : ineq.type === 'linear' ? 'm < ax+by < n' : ineq.type === 'x' ? 'constant' : 'f(x)'}
-                                className="flex-1 min-w-0 border border-gray-300 rounded px-2 py-1 text-sm focus:border-purple-500 focus:outline-none"
+                                className={`flex-1 min-w-0 border rounded px-2 py-1 text-sm focus:outline-none ${
+                                    !isValid
+                                        ? 'border-red-300 bg-red-50/30 focus:border-red-500'
+                                        : 'border-gray-300 focus:border-purple-500'
+                                }`}
                             />
                             <button onClick={() => onUpdate(ineq.id, { visible: !ineq.visible })} className="text-gray-400 hover:text-gray-600 shrink-0" title={ineq.visible ? 'Hide' : 'Show'}>
                                 {ineq.visible ? <Eye size={16} /> : <EyeOff size={16} />}
@@ -104,6 +157,12 @@ export const InequalityList: React.FC<InequalityListProps> = ({
                                 <Trash2 size={16} />
                             </button>
                         </div>
+                        {!isValid && (
+                            <div className="flex items-center gap-1 text-[10px] text-red-600 mb-2">
+                                <AlertCircle size={11} className="shrink-0" />
+                                <span>{invalidHint}</span>
+                            </div>
+                        )}
                         <div className="flex items-center gap-3">
                             <input 
                                 type="color" value={ineq.color}
@@ -113,7 +172,7 @@ export const InequalityList: React.FC<InequalityListProps> = ({
                                 style={{ opacity: showIntersection ? 0.3 : 1 }}
                             />
                             <span className="text-[10px] text-gray-400 italic">
-                                {ineq.type === 'linear' ? 'Sandwich / Linear Mode' : ['<', '>'].includes(ineq.operator) ? 'Dashed Boundary' : 'Solid Boundary'}
+                                {boundaryLabel}
                             </span>
                         </div>
                     </div>

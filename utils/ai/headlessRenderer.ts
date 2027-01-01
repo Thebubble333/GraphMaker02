@@ -41,6 +41,12 @@ import { calculateLinearRegression, parseIntervalExpression } from '../mathAnaly
 import { ptToSvgUnits } from '../imageExport';
 import { NetworkCanvas } from '../../components/network/NetworkCanvas';
 import { VennCanvas } from '../../components/venn/VennCanvas';
+import { NormalCanvas } from '../../components/normal/NormalCanvas';
+import { UnitCircleCanvas } from '../../components/unit-circle/UnitCircleCanvas';
+import { DEFAULT_NORMAL_STATE } from '../normalPresets';
+import { NormalState } from '../normalTypes';
+import { DEFAULT_UNIT_CIRCLE_STATE } from '../unitCirclePresets';
+import { UnitCircleState } from '../unitCircleTypes';
 import {
   DEFAULT_STATE as DEFAULT_VENN_STATE,
   VennState,
@@ -307,6 +313,10 @@ export function renderToolHeadlessSVG(
           segments.forEach((seg, segIdx) => {
             const sx = seg.start === null ? xStart : engine.mathToScreen(seg.start, 0)[0];
             const ex = seg.end === null ? xEnd : engine.mathToScreen(seg.end, 0)[0];
+            if (seg.start !== null && seg.end !== null && Math.abs(seg.start - seg.end) < 1e-9) {
+              children.push(React.createElement('circle', { key: `pt-${segIdx}`, cx: sx, cy: baselineY, r: 5, fill: (seg.startInclusive && seg.endInclusive) ? iv.color : 'white', stroke: iv.color, strokeWidth: 2 }));
+              return;
+            }
             const lx1 = seg.start === null ? sx + arrowW : sx;
             const lx2 = seg.end === null ? ex - arrowW : ex;
             children.push(React.createElement('line', { key: `l-${segIdx}`, x1: lx1, y1: baselineY, x2: lx2, y2: baselineY, stroke: iv.color, strokeWidth: iv.strokeWidth }));
@@ -316,8 +326,10 @@ export function renderToolHeadlessSVG(
             if (seg.end !== null) children.push(React.createElement('circle', { key: `ce-${segIdx}`, cx: ex, cy: baselineY, r: 5, fill: seg.endInclusive ? iv.color : 'white', stroke: iv.color, strokeWidth: 2 }));
           });
           if (iv.showLabel && iv.label && segments.length > 0) {
-            const sx = segments[0].start === null ? xStart : engine.mathToScreen(segments[0].start, 0)[0];
-            const ex = segments[segments.length - 1].end === null ? xEnd : engine.mathToScreen(segments[segments.length - 1].end, 0)[0];
+            const firstStart = segments[0].start;
+            const lastEnd = segments[segments.length - 1].end;
+            const sx = firstStart === null ? xStart : engine.mathToScreen(firstStart, 0)[0];
+            const ex = lastEnd === null ? xEnd : engine.mathToScreen(lastEnd, 0)[0];
             children.push(...engine.texEngine.renderToSVG(iv.label, (sx + ex) / 2, baselineY - 15, engine.cfg.fontSize, iv.color, 'middle', true));
           }
           return React.createElement('g', { key: iv.id }, children);
@@ -1363,12 +1375,73 @@ export function renderToolHeadlessSVG(
           'text',
           false,
           { ...BOX_DEFAULTS, ...(b.boxSettings || {}) },
-          b.boxOverrides ? { boxOverrides: b.boxOverrides } : undefined
+          b.boxOverrides ? { getBoxSettings: (index: number) => b.boxOverrides[index] } : undefined
         );
         els.push(React.createElement('g', { key: b.id || idx }, nodes));
         curY += st.blockGap + 44;
       });
       svgElement = wrapSvg(spec.svgId, widthPx, heightPx, els);
+      break;
+    }
+
+    case 'normal-distributions': {
+      const st = normalizeToolPayload(
+        spec.slug,
+        rawPayload,
+        JSON.parse(JSON.stringify(DEFAULT_NORMAL_STATE))
+      ) as NormalState;
+      const resolvedW = options.widthCm ?? st.dimCm?.width ?? spec.defaultWidthCm;
+      const resolvedH = options.heightCm ?? st.dimCm?.height ?? spec.defaultHeightCm;
+      widthCm = resolvedW;
+      heightCm = resolvedH;
+      widthPx = Math.round(resolvedW * CM_TO_PX);
+      heightPx = Math.round(resolvedH * CM_TO_PX);
+      svgElement = React.createElement(NormalCanvas, {
+        state: st,
+        widthPixels: widthPx,
+        heightPixels: heightPx,
+        previewScale: 1,
+        cropMode: false,
+        selectionBox: null,
+        customViewBox: null,
+        handleSvgMouseDown: noop,
+        handleSvgContextMenu: noop,
+        openContextMenu: noop,
+        onDragRegionLabel: noop,
+        onDragCurveLabel: noop,
+        onDragLegend: noop
+      });
+      break;
+    }
+
+    case 'unit-circle': {
+      const st = normalizeToolPayload(
+        spec.slug,
+        rawPayload,
+        JSON.parse(JSON.stringify(DEFAULT_UNIT_CIRCLE_STATE))
+      ) as UnitCircleState;
+      const resolvedW = options.widthCm ?? st.dimCm?.width ?? spec.defaultWidthCm;
+      const resolvedH = options.heightCm ?? st.dimCm?.height ?? spec.defaultHeightCm;
+      widthCm = resolvedW;
+      heightCm = resolvedH;
+      widthPx = Math.round(resolvedW * CM_TO_PX);
+      heightPx = Math.round(resolvedH * CM_TO_PX);
+      svgElement = React.createElement(UnitCircleCanvas, {
+        state: st,
+        widthPixels: widthPx,
+        heightPixels: heightPx,
+        previewScale: 1,
+        cropMode: false,
+        selectionBox: null,
+        customViewBox: null,
+        handleSvgMouseDown: noop,
+        handleSvgContextMenu: noop,
+        openContextMenu: noop,
+        onDragAnglePoint: noop,
+        onDragAngleLabel: noop,
+        onDragStdLabel: noop,
+        onDragLegend: noop
+      });
       break;
     }
 

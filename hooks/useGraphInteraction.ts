@@ -2,6 +2,23 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { getAutoCropBox } from '../utils/graphCropper';
 import { generateGraphImage, downloadSVG, copyImageToClipboard } from '../utils/imageExport';
 import { getUISettings, UI_SETTINGS_EVENT } from '../constants';
+import { getActiveToolProvider, resolveShareableToolByAppId } from '../utils/ai/urlState';
+import { notifyProjectTransfer } from '../utils/projectTransfer';
+
+const getExportBaseName = (svgId: string): string => {
+    const provider = getActiveToolProvider();
+    if (provider) {
+        const meta = resolveShareableToolByAppId(provider.appId);
+        if (meta?.slug) return meta.slug;
+        const cleanApp = provider.appId
+            .replace(/V\d+$/, '')
+            .replace(/([a-z])([A-Z])/g, '$1-$2')
+            .toLowerCase();
+        if (cleanApp) return cleanApp;
+    }
+    const cleanSvg = svgId.replace(/-svg$/i, '').toLowerCase();
+    return cleanSvg || 'graph';
+};
 
 export const useGraphInteraction = (
     svgId: string,
@@ -25,6 +42,9 @@ export const useGraphInteraction = (
     const [customViewBox, setCustomViewBox] = useState<string | null>(null);
     const [hasInitialCrop, setHasInitialCrop] = useState(false);
     const cropStartRef = useRef<{x: number, y: number} | null>(null);
+    const selectionBoxRef = useRef<{x: number, y: number, w: number, h: number} | null>(null);
+    selectionBoxRef.current = selectionBox;
+    const isCroppingDragRef = useRef(false);
 
     const performAutoFit = useCallback((w: number, h: number) => {
         if (!containerRef.current) return;
@@ -117,38 +137,86 @@ export const useGraphInteraction = (
     }, [widthPixels, heightPixels, performAutoFit]);
 
     const handleExportPNG = useCallback(async () => {
+        const baseName = getExportBaseName(svgId);
         const result = await generateGraphImage(svgId, widthPixels, heightPixels, dimCmWidth, strictCrop, autoCropPadding, exportDpi);
         if (result && result.blob) {
             const url = URL.createObjectURL(result.blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = 'graph.png';
+            a.download = `${baseName}.png`;
+            document.body.appendChild(a);
             a.click();
+            document.body.removeChild(a);
             URL.revokeObjectURL(url);
+        } else {
+            notifyProjectTransfer({
+                type: 'error',
+                message: 'Could not export PNG image. Please try again.'
+            });
         }
     }, [svgId, widthPixels, heightPixels, dimCmWidth, strictCrop, autoCropPadding, exportDpi]);
 
     const [isCopied, setIsCopied] = useState(false);
 
     const handleCopyClick = useCallback(async () => {
+        const baseName = getExportBaseName(svgId);
         try {
             const result = await generateGraphImage(svgId, widthPixels, heightPixels, dimCmWidth, strictCrop, autoCropPadding, exportDpi);
-            if (result && result.blob) {
-                // Ensure clipboard copy has proper dimensions using copyImageToClipboard
-                await copyImageToClipboard(result.blob, result.widthCm, result.heightCm);
-                setIsCopied(true);
-                setTimeout(() => setIsCopied(false), 2000);
-                return true;
+            if (!result || !result.blob) {
+                notifyProjectTransfer({
+                    type: 'error',
+                    message: 'Could not generate image to copy.'
+                });
+                return false;
             }
+            // Ensure clipboard copy has proper dimensions using copyImageToClipboard
+            await copyImageToClipboard(result.blob, result.widthCm, result.heightCm);
+            setIsCopied(true);
+            setTimeout(() => setIsCopied(false), 2000);
+            notifyProjectTransfer({
+                type: 'success',
+                message: `Copied ${baseName}.png to clipboard`
+            });
+            return true;
         } catch (err) {
             console.error('Failed to copy image: ', err);
+            notifyProjectTransfer({
+                type: 'error',
+                message: 'Clipboard copy failed. Check browser clipboard permissions or download PNG instead.'
+            });
         }
         return false;
     }, [svgId, widthPixels, heightPixels, dimCmWidth, strictCrop, autoCropPadding, exportDpi]);
 
     const handleExportSVG = useCallback(() => {
-        downloadSVG(svgId, 'graph.svg');
-    }, [svgId]);
+        const baseName = getExportBaseName(svgId);
+        const svgElement = document.getElementById(svgId) as unknown as SVGSVGElement | null;
+        let cropW = widthPixels;
+        let cropH = heightPixels;
+
+        const vbAttr = svgElement?.getAttribute('viewBox');
+        if (vbAttr) {
+            const parts = vbAttr.split(/[\s,]+/).map(Number);
+            if (parts.length === 4 && parts.every(Number.isFinite) && parts[2] > 0 && parts[3] > 0) {
+                cropW = parts[2];
+                cropH = parts[3];
+            }
+        } else if (svgElement) {
+            const box = getAutoCropBox(svgId, widthPixels, heightPixels, strictCrop, autoCropPadding);
+            if (box.width > 0 && box.height > 0) {
+                cropW = box.width;
+                cropH = box.height;
+            }
+        }
+
+        const targetCmWidth = dimCmWidth > 0 ? dimCmWidth : undefined;
+        const targetCmHeight =
+            targetCmWidth && cropW > 0 && cropH > 0
+                ? (cropH / cropW) * targetCmWidth
+                : undefined;
+
+        downloadSVG(svgId, `${baseName}.svg`, targetCmWidth, targetCmHeight);
+    }, [svgId, widthPixels, heightPixels, dimCmWidth, strictCrop, autoCropPadding]);
 
     const getSvgPoint = (e: React.MouseEvent, svg: SVGSVGElement) => {
         const pt = svg.createSVGPoint();
@@ -159,12 +227,86 @@ export const useGraphInteraction = (
         return pt.matrixTransform(ctm.inverse());
     };
 
+    const handleCropMouseUp = useCallback(() => {
+        // Always reset user select just in case
+        document.body.style.userSelect = '';
+        isCroppingDragRef.current = false;
+        
+        const box = selectionBoxRef.current;
+        if (cropMode && cropStartRef.current && box) {
+            if (box.w > 10 && box.h > 10) {
+               setCustomViewBox(`${box.x} ${box.y} ${box.w} ${box.h}`);
+               setCropMode(false);
+               performAutoFit(widthPixels, heightPixels);
+            }
+            setSelectionBox(null);
+            cropStartRef.current = null;
+        } else if (cropStartRef.current) {
+            setSelectionBox(null);
+            cropStartRef.current = null;
+        }
+    }, [cropMode, performAutoFit, widthPixels, heightPixels]);
+
+    // Global mouseup & unmount safety cleanup for text-selection lock
+    useEffect(() => {
+        const onWindowMouseUp = () => {
+            if (isCroppingDragRef.current || document.body.style.userSelect === 'none') {
+                handleCropMouseUp();
+            }
+        };
+        window.addEventListener('mouseup', onWindowMouseUp);
+        window.addEventListener('blur', onWindowMouseUp);
+        return () => {
+            window.removeEventListener('mouseup', onWindowMouseUp);
+            window.removeEventListener('blur', onWindowMouseUp);
+            document.body.style.userSelect = '';
+        };
+    }, [handleCropMouseUp]);
+
+    // Global keyboard shortcuts: Escape exits crop mode; +/- zoom; 0 resets zoom to 100%
+    const cropModeRef = useRef(cropMode);
+    cropModeRef.current = cropMode;
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            const target = e.target as HTMLElement | null;
+            if (target) {
+                const tag = target.tagName;
+                if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) {
+                    return;
+                }
+            }
+            if (e.key === 'Escape' && cropModeRef.current) {
+                e.preventDefault();
+                setCropMode(false);
+                setSelectionBox(null);
+                cropStartRef.current = null;
+                isCroppingDragRef.current = false;
+                document.body.style.userSelect = '';
+                return;
+            }
+            if (e.ctrlKey || e.metaKey || e.altKey) return;
+            if (e.key === '+' || e.key === '=') {
+                e.preventDefault();
+                setPreviewScale(s => Math.min(5, Number((s + 0.25).toFixed(2))));
+            } else if (e.key === '-') {
+                e.preventDefault();
+                setPreviewScale(s => Math.max(0.1, Number((s - 0.25).toFixed(2))));
+            } else if (e.key === '0') {
+                e.preventDefault();
+                setPreviewScale(1);
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, []);
+
     const handleCropMouseDown = (e: React.MouseEvent) => {
         if (!cropMode) return;
         const svg = document.getElementById(svgId) as unknown as SVGSVGElement;
         if (!svg) return;
         const pt = getSvgPoint(e, svg);
         cropStartRef.current = { x: pt.x, y: pt.y };
+        isCroppingDragRef.current = true;
         setSelectionBox({ x: pt.x, y: pt.y, w: 0, h: 0 });
         
         // Prevent text selection while cropping
@@ -184,21 +326,6 @@ export const useGraphInteraction = (
         const h = Math.abs(relY - cropStartRef.current.y);
         setSelectionBox({ x, y, w, h });
         return true;
-    };
-
-    const handleCropMouseUp = () => {
-        // Always reset user select just in case
-        document.body.style.userSelect = '';
-        
-        if (cropMode && cropStartRef.current && selectionBox) {
-            if (selectionBox.w > 10 && selectionBox.h > 10) {
-               setCustomViewBox(`${selectionBox.x} ${selectionBox.y} ${selectionBox.w} ${selectionBox.h}`);
-               setCropMode(false);
-               performAutoFit(widthPixels, heightPixels);
-            }
-            setSelectionBox(null);
-            cropStartRef.current = null;
-        }
     };
 
     return {

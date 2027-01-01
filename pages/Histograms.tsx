@@ -241,13 +241,16 @@ const Histograms: React.FC = () => {
       const xStep = parseMath(windowSettings.xStep);
       const { yStart, yEnd } = engine.getGridBoundaries();
       
-      if (xStep <= 0 || xMax <= xMin) return null;
+      if (!Number.isFinite(xMin) || !Number.isFinite(xMax) || !Number.isFinite(xStep) || xStep <= 0 || xMax <= xMin) return null;
 
       const axisY = engine.mathToScreen(0, 0)[1]; 
       
       let curr = xMin;
-      // Loop with slight buffer for floating point issues
-      while (curr <= xMax + 1e-9) {
+      let tickCount = 0;
+      const MAX_TICKS = 500;
+      // Loop with slight buffer for floating point issues and hard safety cap
+      while (curr <= xMax + 1e-9 && tickCount < MAX_TICKS) {
+          tickCount++;
           const [px] = engine.mathToScreen(curr, 0);
           
           // 1. Grid Line
@@ -294,38 +297,53 @@ const Histograms: React.FC = () => {
   };
 
 
-  // Calculate Bars
-  const bars: HistogramBarDef[] = useMemo(() => {
+  // Calculate Bars and track any raw values excluded below Start Value
+  const { bars, excludedBelowStart } = useMemo(() => {
       if (inputMode === 'raw') {
           // Parse CSV/Space separated
           const nums = rawData.split(/[\s,]+/).map(s => parseFloat(s)).filter(n => isFinite(n));
-          if (nums.length === 0) return [];
+          if (nums.length === 0) {
+              return { bars: [] as HistogramBarDef[], excludedBelowStart: { count: 0, minVal: null as number | null } };
+          }
           
           // Determine bins
           const width = binWidth > 0 ? binWidth : 1;
           const buckets: Record<number, number> = {};
+          let excludedCount = 0;
+          let minVal = Infinity;
           
           nums.forEach(n => {
-              if (n < binStart) return; 
-              const binIndex = Math.floor((n - binStart) / width);
+              if (n < minVal) minVal = n;
+              if (n < binStart - 1e-9) {
+                  excludedCount++;
+                  return;
+              }
+              const binIndex = Math.max(0, Math.floor((n - binStart) / width + 1e-9));
               buckets[binIndex] = (buckets[binIndex] || 0) + 1;
           });
 
-          return Object.entries(buckets).map(([idxStr, freq]) => {
-              const idx = parseInt(idxStr);
+          const computedBars = Object.entries(buckets).map(([idxStr, freq]) => {
+              const idx = parseInt(idxStr, 10);
               return {
                   xMin: binStart + idx * width,
                   xMax: binStart + (idx + 1) * width,
                   frequency: freq
               };
           });
+          return {
+              bars: computedBars,
+              excludedBelowStart: { count: excludedCount, minVal: isFinite(minVal) ? minVal : null }
+          };
       } else {
           // Table Mode
-          return tableData.map(row => ({
-              xMin: row.min,
-              xMax: row.max,
-              frequency: row.freq
-          }));
+          return {
+              bars: tableData.map(row => ({
+                  xMin: row.min,
+                  xMax: row.max,
+                  frequency: row.freq
+              })),
+              excludedBelowStart: { count: 0, minVal: null as number | null }
+          };
       }
   }, [inputMode, rawData, binWidth, binStart, tableData]);
 
@@ -628,6 +646,22 @@ const Histograms: React.FC = () => {
                                         />
                                     </div>
                                 </div>
+                                {excludedBelowStart.count > 0 && (
+                                    <div className="p-2 bg-amber-50 border border-amber-200 rounded text-[11px] text-amber-800 space-y-1.5">
+                                        <div>
+                                            <strong>{excludedBelowStart.count}</strong> {excludedBelowStart.count === 1 ? 'value is' : 'values are'} below Start Value ({binStart}) and hidden from the histogram.
+                                        </div>
+                                        {excludedBelowStart.minVal !== null && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setBinStart(Math.floor(excludedBelowStart.minVal!))}
+                                                className="px-2 py-0.5 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded font-medium transition-colors"
+                                            >
+                                                Set Start Value to {Math.floor(excludedBelowStart.minVal)}
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
                             </div>
                         ) : (
                             <div className="space-y-2">

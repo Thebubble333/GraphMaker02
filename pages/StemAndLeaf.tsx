@@ -236,13 +236,12 @@ const StemAndLeaf: React.FC = () => {
   });
 
   const handleDefaultSettings = () => {
-      resetToDefaultSettings({
-          data1: INITIAL_DATA1,
-          data2: INITIAL_DATA2,
-          config: INITIAL_STEM_CONFIG,
-          dimCm: { width: 15, height: 7 },
-          keyPos: { x: 40, y: 20 }
-      });
+      setData1(INITIAL_DATA1);
+      setData2(INITIAL_DATA2);
+      setConfig(INITIAL_STEM_CONFIG);
+      setDimCm({ width: 15, height: 7 });
+      setKeyPos({ x: 40, y: 20 });
+      resetToDefaultSettings();
   };
 
   const focusSidebarSection = useCallback((tab: 'data' | 'style', sectionId: string) => {

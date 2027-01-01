@@ -33,9 +33,9 @@ const FunctionGrapher: React.FC = () => {
       config, setConfig,
       functions, setFunctions,
       points, setPoints,
-      arrows,
-      verticalLines,
-      integrals,
+      arrows, setArrows,
+      verticalLines, setVerticalLines,
+      integrals, setIntegrals,
       tangents, setTangents,
       features, setFeatures,
       intersectionSelection,
@@ -46,7 +46,7 @@ const FunctionGrapher: React.FC = () => {
       bgImage, setBgImage,
       globalScope,
       
-      undo, redo, canUndo, canRedo, exportToFile, importFromFile, handleResetDefaultSettings,
+      undo, redo, canUndo, canRedo, exportToFile, importFromFile, forceSnapshot, handleResetDefaultSettings,
 
       handleLoadPreset,
       addFunction, updateFunction, removeFunction, updateFunctionDomain, toggleDomainInclusive,
@@ -533,6 +533,16 @@ const FunctionGrapher: React.FC = () => {
             onExportData={() => exportToFile('function_grapher.json')}
             onImportData={importFromFile}
             onUndo={undo} onRedo={redo} canUndo={canUndo} canRedo={canRedo}
+            onClearAll={() => {
+                forceSnapshot();
+                setFunctions([]);
+                setPoints([]);
+                setArrows([]);
+                setVerticalLines([]);
+                setIntegrals([]);
+                setTangents([]);
+                setFeatures([]);
+            }}
             onDefaultSettings={handleResetDefaultSettings}
         />
       </header>

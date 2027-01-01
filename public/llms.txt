@@ -21,7 +21,7 @@ cat payload.json | npx -y github:Thebubble333/GraphMaker02 --tool function-graph
 # Generate an editable GitHub Pages deep link:
 npx -y github:Thebubble333/GraphMaker02 --tool function-grapher --config payload.json --format url
 
-# List all 18 supported tool slugs:
+# List all 20 supported tool slugs:
 npx -y github:Thebubble333/GraphMaker02 --list
 ```
 
@@ -36,7 +36,7 @@ Construct a clickable URL that opens any tool pre-populated with your JSON confi
 
 https://thebubble333.github.io/GraphMaker02/?tool=<SLUG>&config=<URL_ENCODED_JSON>
 
-- `tool`: one of the 18 slugs listed below (e.g. `function-grapher`, `inequality-grapher`, `box-plots`).
+- `tool`: one of the 20 slugs listed below (e.g. `function-grapher`, `inequality-grapher`, `box-plots`, `normal-distributions`, `unit-circle`).
 - `config`: URL-encoded JSON matching the strict per-tool schema at `ai/<SLUG>.json` (or `b64:<base64url-json>` for large payloads).
 - Validation feedback: If a generated link contains unknown fields, broken integral IDs, or unparseable math syntax, the page displays an on-screen diagnostic banner with a "Copy report for AI" button so the user can paste the exact error back to you.
 
@@ -148,8 +148,10 @@ Every schema below sets `"additionalProperties": false` and includes one complet
 - **tree-diagrams** (Tree Diagrams): https://thebubble333.github.io/GraphMaker02/ai/tree-diagrams.json — Generate multi-stage probability tree diagrams in bag-draw (with/without replacement) or custom-branch mode.
 - **shape-builder** (Shape Builder): https://thebubble333.github.io/GraphMaker02/ai/shape-builder.json — Render 2D, composite, and 3D geometric figures (triangles, quadrilaterals, circles/sectors, L-shapes, prisms, cylinders, cones, spheres, pyramids) with dimension & angle labels.
 - **box-builder** (Box Builder): https://thebubble333.github.io/GraphMaker02/ai/box-builder.json — Render worksheet equations, fractions, and matrices containing fillable answer boxes (\box, \mat).
+- **normal-distributions** (Normal Distributions): https://thebubble333.github.io/GraphMaker02/ai/normal-distributions.json — Render publication-ready normal distribution bell curves with shaded probability regions, the 68-95-99.7% empirical rule, dual z/x axes, confidence intervals, and hypothesis testing (alpha/beta/power).
+- **unit-circle** (Unit Circle): https://thebubble333.github.io/GraphMaker02/ai/unit-circle.json — Render interactive unit circle diagrams with exact surd coordinates, radians/degrees, ASTC quadrant signs, reference right triangles, cos/sin/tan projections, trig guide lines, and multi-revolution spiral arcs.
 
-- Combined strict schema (all 18 tools): https://thebubble333.github.io/GraphMaker02/ai-schema.json
+- Combined strict schema (all 20 tools): https://thebubble333.github.io/GraphMaker02/ai-schema.json
 
 ## 6. Pre-Rendered Example Gallery (Includes `.svg.txt` for Text-Only Fetchers)
 
@@ -161,11 +163,13 @@ Copy the closest verified payload below or inspect its `.png`, `.svg`, or plain-
 - **Grouped Frequency Histogram** (`histograms`): payload https://thebubble333.github.io/GraphMaker02/examples/histogram-scores.json | PNG https://thebubble333.github.io/GraphMaker02/examples/histogram-scores.png | SVG https://thebubble333.github.io/GraphMaker02/examples/histogram-scores.svg | Text SVG https://thebubble333.github.io/GraphMaker02/examples/histogram-scores.svg.txt
 - **Linear Inequality Feasible Region** (`inequality-grapher`): payload https://thebubble333.github.io/GraphMaker02/examples/inequality-region.json | PNG https://thebubble333.github.io/GraphMaker02/examples/inequality-region.png | SVG https://thebubble333.github.io/GraphMaker02/examples/inequality-region.svg | Text SVG https://thebubble333.github.io/GraphMaker02/examples/inequality-region.svg.txt
 - **Weighted Undirected Network** (`network-grapher`): payload https://thebubble333.github.io/GraphMaker02/examples/network-weighted.json | PNG https://thebubble333.github.io/GraphMaker02/examples/network-weighted.png | SVG https://thebubble333.github.io/GraphMaker02/examples/network-weighted.svg | Text SVG https://thebubble333.github.io/GraphMaker02/examples/network-weighted.svg.txt
+- **68–95–99.7% Empirical Rule (Normal Distribution)** (`normal-distributions`): payload https://thebubble333.github.io/GraphMaker02/examples/normal-empirical-rule.json | PNG https://thebubble333.github.io/GraphMaker02/examples/normal-empirical-rule.png | SVG https://thebubble333.github.io/GraphMaker02/examples/normal-empirical-rule.svg | Text SVG https://thebubble333.github.io/GraphMaker02/examples/normal-empirical-rule.svg.txt
 - **Number Line Intervals** (`number-line`): payload https://thebubble333.github.io/GraphMaker02/examples/number-line-intervals.json | PNG https://thebubble333.github.io/GraphMaker02/examples/number-line-intervals.png | SVG https://thebubble333.github.io/GraphMaker02/examples/number-line-intervals.svg | Text SVG https://thebubble333.github.io/GraphMaker02/examples/number-line-intervals.svg.txt
 - **Scatter Plot with Regression Line** (`scatter-plots`): payload https://thebubble333.github.io/GraphMaker02/examples/scatter-regression.json | PNG https://thebubble333.github.io/GraphMaker02/examples/scatter-regression.png | SVG https://thebubble333.github.io/GraphMaker02/examples/scatter-regression.svg | Text SVG https://thebubble333.github.io/GraphMaker02/examples/scatter-regression.svg.txt
 - **Right-Angled Triangle Geometry** (`shape-builder`): payload https://thebubble333.github.io/GraphMaker02/examples/shape-right-triangle.json | PNG https://thebubble333.github.io/GraphMaker02/examples/shape-right-triangle.png | SVG https://thebubble333.github.io/GraphMaker02/examples/shape-right-triangle.svg | Text SVG https://thebubble333.github.io/GraphMaker02/examples/shape-right-triangle.svg.txt
 - **Probability Tree Without Replacement** (`tree-diagrams`): payload https://thebubble333.github.io/GraphMaker02/examples/tree-bag-draws.json | PNG https://thebubble333.github.io/GraphMaker02/examples/tree-bag-draws.png | SVG https://thebubble333.github.io/GraphMaker02/examples/tree-bag-draws.svg | Text SVG https://thebubble333.github.io/GraphMaker02/examples/tree-bag-draws.svg.txt
 - **Trigonometric Functions with Pi Axis & Definite Integral** (`function-grapher`): payload https://thebubble333.github.io/GraphMaker02/examples/trig-functions-pi-axis.json | PNG https://thebubble333.github.io/GraphMaker02/examples/trig-functions-pi-axis.png | SVG https://thebubble333.github.io/GraphMaker02/examples/trig-functions-pi-axis.svg | Text SVG https://thebubble333.github.io/GraphMaker02/examples/trig-functions-pi-axis.svg.txt
+- **Unit Circle Reference Triangle (120° / 2π/3)** (`unit-circle`): payload https://thebubble333.github.io/GraphMaker02/examples/unit-circle-reference-triangle.json | PNG https://thebubble333.github.io/GraphMaker02/examples/unit-circle-reference-triangle.png | SVG https://thebubble333.github.io/GraphMaker02/examples/unit-circle-reference-triangle.svg | Text SVG https://thebubble333.github.io/GraphMaker02/examples/unit-circle-reference-triangle.svg.txt
 - **Two-Set Venn Diagram with Shaded Intersection** (`venn-diagrams`): payload https://thebubble333.github.io/GraphMaker02/examples/venn-two-sets.json | PNG https://thebubble333.github.io/GraphMaker02/examples/venn-two-sets.png | SVG https://thebubble333.github.io/GraphMaker02/examples/venn-two-sets.svg | Text SVG https://thebubble333.github.io/GraphMaker02/examples/venn-two-sets.svg.txt
 
 ## 7. On-Demand Rendering via GitHub Actions (For AIs with GitHub Access Only)

@@ -28,10 +28,10 @@ function validateOutputPath(outputPath: string, expectedExt: '.svg' | '.png'): s
   return resolved;
 }
 
-// 1. List all 18 mathematical tools
+// 1. List all 20 mathematical tools
 server.tool(
   'list_math_tools',
-  'List all 18 mathematical graphing, statistical, and discrete diagram tools available in Graph Maker Suite.',
+  'List all 20 mathematical graphing, statistical, and discrete diagram tools available in Graph Maker Suite.',
   {
     category: z
       .enum(['all', 'cartesian', 'statistics', 'diagrams'])
@@ -115,7 +115,7 @@ server.tool(
   {
     tool: z.string().describe(`Tool slug e.g. ${toolSlugEnum.slice(0, 6).join(', ')}, etc.`),
     payload: z
-      .record(z.any())
+      .record(z.string(), z.any())
       .optional()
       .describe('Tool-specific JSON configuration (call get_tool_schema for exact fields).'),
     baseUrl: z
@@ -151,7 +151,7 @@ server.tool(
   'Render any Graph Maker Suite tool headlessly into publication-ready, MS-Word-compatible SVG markup, optionally saving to disk and returning an editable GitHub Pages URL.',
   {
     tool: z.string().describe('Tool slug (e.g. "function-grapher", "box-plots", "venn-diagrams", "network-grapher")'),
-    payload: z.record(z.any()).optional().describe('Tool configuration payload'),
+    payload: z.record(z.string(), z.any()).optional().describe('Tool configuration payload'),
     widthCm: z.number().positive().max(40).optional().describe('Physical export width in centimeters'),
     heightCm: z.number().positive().max(40).optional().describe('Physical export height in centimeters'),
     outputPath: z.string().optional().describe('Optional local file path ending in .svg to save the output'),
@@ -203,7 +203,7 @@ server.tool(
   'Render any Graph Maker Suite tool headlessly into a crisp 300-DPI PNG with embedded physical centimeter dimensions (for MS Word / print). Returns the rendered PNG image inline, an editable GitHub Pages link, and optionally saves to disk.',
   {
     tool: z.string().describe('Tool slug (e.g. "function-grapher", "box-plots", "tree-diagrams", "shape-builder")'),
-    payload: z.record(z.any()).optional().describe('Tool configuration payload'),
+    payload: z.record(z.string(), z.any()).optional().describe('Tool configuration payload'),
     widthCm: z.number().positive().max(40).optional().describe('Physical export width in centimeters (default varies by tool, ~12-15cm)'),
     dpi: z.number().min(72).max(600).optional().describe('Target DPI (default 300)'),
     outputPath: z.string().optional().describe('Optional local file path ending in .png to save the image'),

@@ -4,7 +4,6 @@ import { PanelLeftClose, PanelLeftOpen, Upload } from 'lucide-react';
 import { Page } from '../types';
 import { NAV_GROUPS } from '../config/navigation';
 import { useUISettings } from '../hooks/useUISettings';
-import { importProjectFromFile, notifyProjectTransfer } from '../utils/projectTransfer';
 
 interface SidebarProps {
   currentPage: Page;
@@ -13,10 +12,13 @@ interface SidebarProps {
 
 const Sidebar: React.FC<SidebarProps> = ({ currentPage, onNavigate }) => {
   const { settings } = useUISettings();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 1024 : false
+  );
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleFileSelected = async (file: File) => {
+    const { importProjectFromFile, notifyProjectTransfer } = await import('../utils/projectTransfer');
     const res = await importProjectFromFile(file);
     if (res.ok) {
       notifyProjectTransfer({

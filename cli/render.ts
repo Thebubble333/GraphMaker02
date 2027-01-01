@@ -30,7 +30,7 @@ Options:
   --validate            Strict validation (enabled by default; exits code 2 on any warning/error)
   --validate-only       Validate payload and exit 0 (valid) or 2 (invalid) without rendering
   --no-strict           Warn to stderr on unknown fields but still attempt to render
-  --list                List all 18 available tool slugs
+  --list                List all 20 available tool slugs
   -h, --help            Show this help message
 `);
 }

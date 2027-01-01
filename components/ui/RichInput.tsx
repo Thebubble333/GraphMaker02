@@ -4,7 +4,7 @@ import { Bold, Italic, Underline } from 'lucide-react';
 
 interface RichInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   value: string;
-  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onValueChange?: (val: string) => void; // Alternative handler for direct string updates
 }
 

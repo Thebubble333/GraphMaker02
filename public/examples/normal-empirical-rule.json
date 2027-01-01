@@ -1,0 +1,19 @@
+{
+  "tool": "normal-distributions",
+  "title": "68–95–99.7% Empirical Rule (Normal Distribution)",
+  "description": "Bell curve illustrating the empirical rule with symbolic μ ± kσ ticks, band percentages, and stacked brackets.",
+  "deepLink": "https://thebubble333.github.io/GraphMaker02/?tool=normal-distributions&config=%7B%22preset%22%3A%22general-empirical-symbolic%22%2C%22axis%22%3A%7B%22tickMode%22%3A%22sd-symbolic%22%7D%2C%22empirical%22%3A%7B%22enabled%22%3Atrue%2C%22show68%22%3Atrue%2C%22show95%22%3Atrue%2C%22show997%22%3Atrue%2C%22showBandPercentages%22%3Atrue%7D%7D",
+  "payload": {
+    "preset": "general-empirical-symbolic",
+    "axis": {
+      "tickMode": "sd-symbolic"
+    },
+    "empirical": {
+      "enabled": true,
+      "show68": true,
+      "show95": true,
+      "show997": true,
+      "showBandPercentages": true
+    }
+  }
+}

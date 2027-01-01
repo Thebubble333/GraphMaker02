@@ -16,8 +16,7 @@
         "items": {
           "type": "object",
           "required": [
-            "expression",
-            "operator"
+            "expression"
           ],
           "properties": {
             "type": {
@@ -116,6 +115,22 @@
           },
           "piYAxis": {
             "type": "boolean"
+          },
+          "exactXAxis": {
+            "type": "boolean",
+            "description": "Render X-axis tick labels as exact values (fractions, pi multiples, radicals)."
+          },
+          "exactYAxis": {
+            "type": "boolean",
+            "description": "Render Y-axis tick labels as exact values (fractions, pi multiples, radicals)."
+          },
+          "axisFractionStyle": {
+            "type": "string",
+            "enum": [
+              "inline",
+              "display"
+            ],
+            "description": "Sizing style for axis fraction labels: \"inline\" (compact) or \"display\" (full size)."
           },
           "showZeroLabel": {
             "type": "boolean",

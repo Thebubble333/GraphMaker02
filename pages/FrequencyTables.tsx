@@ -3,7 +3,8 @@ import { Settings, Plus, Trash2, FileText, Table as TableIcon, Edit3, Eye, EyeOf
 import { GraphToolbar } from '../components/GraphToolbar';
 import { GraphContextMenu, ContextMenuItem } from '../components/GraphContextMenu';
 import { useHistory } from '../hooks/useHistory';
-import { generateGraphImage, downloadSVG, copyImageToClipboard, ptToSvgUnits } from '../utils/imageExport';
+import { useGraphInteraction } from '../hooks/useGraphInteraction';
+import { ptToSvgUnits } from '../utils/imageExport';
 
 interface DataRow {
   id: string;
@@ -41,8 +42,6 @@ export default function FrequencyTables() {
   const [classWidth, setClassWidth] = useState<number>(10);
   const [numClasses, setNumClasses] = useState<number>(5);
   const [classFormat, setClassFormat] = useState<'hyphen' | 'inequality'>('hyphen');
-  const [exportDpi, setExportDpi] = useState<number>(300);
-  const [isCopied, setIsCopied] = useState(false);
 
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<FreqTableContextMenuState | null>(null);
@@ -77,19 +76,18 @@ export default function FrequencyTables() {
   });
 
   const handleDefaultSettings = () => {
-    resetToDefaultSettings({
-      data: INITIAL_DATA,
-      categoryLabel: 'Colour',
-      showTally: true,
-      showTotal: true,
-      studentMode: false,
-      fontSize: 11,
-      dataType: 'categorical',
-      classStart: 0,
-      classWidth: 10,
-      numClasses: 5,
-      classFormat: 'hyphen'
-    });
+    setData(INITIAL_DATA);
+    setCategoryLabel('Colour');
+    setShowTally(true);
+    setShowTotal(true);
+    setStudentMode(false);
+    setFontSize(11);
+    setDataType('categorical');
+    setClassStart(0);
+    setClassWidth(10);
+    setNumClasses(5);
+    setClassFormat('hyphen');
+    resetToDefaultSettings();
   };
 
   const focusSidebarItem = useCallback((tab: 'data' | 'raw' | 'settings', itemId: string) => {
@@ -270,8 +268,9 @@ export default function FrequencyTables() {
     navigator.clipboard.writeText(text);
   };
 
-  const totalFrequency = data.reduce((sum, row) => sum + row.frequency, 0);
-  const maxFrequency = Math.max(...data.map(d => d.frequency), 0);
+  const safeFreq = (f: number) => (Number.isFinite(f) && f > 0 ? f : 0);
+  const totalFrequency = data.reduce((sum, row) => sum + safeFreq(row.frequency), 0);
+  const maxFrequency = Math.max(...data.map(d => safeFreq(d.frequency)), 0);
   const maxTallyWidth = Math.floor(maxFrequency / 5) * (3 * 6 + 16) + (maxFrequency % 5) * 6;
 
   const approxTextWidth = (text: string) => text.length * 10 + 40;
@@ -284,36 +283,18 @@ export default function FrequencyTables() {
   const headerHeight = 40;
   const tableHeight = headerHeight + data.length * rowHeight + (showTotal ? rowHeight : 0);
 
-  const handleExportSVG = () => {
-    downloadSVG('frequency-table-svg', 'frequency-table.svg');
-  };
-
-  const handleExportPNG = async () => {
-    const result = await generateGraphImage('frequency-table-svg', tableWidth + 4, tableHeight + 4, (tableWidth + 4) / 37.8, true, 0, exportDpi);
-    if (result && result.blob) {
-      const url = URL.createObjectURL(result.blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'frequency-table.png';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-    }
-  };
-
-  const handleCopy = async () => {
-    const result = await generateGraphImage('frequency-table-svg', tableWidth + 4, tableHeight + 4, (tableWidth + 4) / 37.8, true, 0, exportDpi);
-    if (result && result.blob) {
-      try {
-        await copyImageToClipboard(result.blob, result.widthCm, result.heightCm);
-        setIsCopied(true);
-        setTimeout(() => setIsCopied(false), 2000);
-      } catch (err) {
-        console.error("Failed to copy", err);
-      }
-    }
-  };
+  const svgWidthPx = tableWidth + 4;
+  const svgHeightPx = tableHeight + 4;
+  const {
+    previewScale, setPreviewScale,
+    exportDpi, setExportDpi,
+    cropMode, setCropMode,
+    selectionBox, customViewBox,
+    containerRef,
+    handleAutoCrop, handleResetView, handleFitToScreen, handleZoomOutCanvas,
+    handleExportPNG, handleCopy, isCopied, handleExportSVG,
+    handleCropMouseDown, handleCropMouseMove, handleCropMouseUp
+  } = useGraphInteraction('frequency-table-svg', svgWidthPx, svgHeightPx, svgWidthPx / 37.8, true, true, 6);
 
   const handleSvgContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -441,6 +422,14 @@ export default function FrequencyTables() {
             <TableIcon size={14} /> Copy CSV
           </button>
           <GraphToolbar 
+            previewScale={previewScale}
+            setPreviewScale={setPreviewScale}
+            cropMode={cropMode}
+            setCropMode={setCropMode}
+            onResetView={handleResetView}
+            onZoomOutCanvas={handleZoomOutCanvas}
+            onAutoCrop={handleAutoCrop}
+            onFitToScreen={handleFitToScreen}
             onExportPNG={handleExportPNG} 
             onCopy={handleCopy} 
             isCopied={isCopied} 
@@ -453,6 +442,7 @@ export default function FrequencyTables() {
             canRedo={canRedo}
             onExportData={() => exportToFile('frequency_table.json')}
             onImportData={importFromFile}
+            onClearAll={() => setData([])}
             onDefaultSettings={handleDefaultSettings}
           />
         </div>
@@ -695,71 +685,106 @@ export default function FrequencyTables() {
           </div>
         </aside>
 
-        <main className="flex-1 bg-gray-100 overflow-auto flex p-4 relative canvas-viewport">
-          <div className="m-auto shrink-0 bg-white shadow-md rounded-lg overflow-hidden border border-gray-200 p-6" onContextMenu={handleSvgContextMenu}>
-            <svg 
-              id="frequency-table-svg"
-              ref={svgRef}
-              width={tableWidth + 4} 
-              height={tableHeight + 4} 
-              viewBox={`-2 -2 ${tableWidth + 4} ${tableHeight + 4}`} 
-              xmlns="http://www.w3.org/2000/svg"
-              style={{ background: '#ffffff', fontFamily: 'sans-serif' }}
-            >
-              {/* Outer border */}
-              <rect x={0} y={0} width={tableWidth} height={tableHeight} fill="none" stroke="black" strokeWidth="2" />
-              
-              {/* Header Hit Area & Text */}
-              <g data-target-type="header" style={{ cursor: 'context-menu' }}>
-                <rect x={0} y={0} width={tableWidth} height={headerHeight} fill="transparent" />
-                <text x={col1Width / 2} y={headerHeight / 2 + 6} textAnchor="middle" fontWeight="bold" fill="black" fontSize={ptToSvgUnits(fontSize)}>{categoryLabel}</text>
-                {showTally && (
-                  <text x={col1Width + col2Width / 2} y={headerHeight / 2 + 6} textAnchor="middle" fontWeight="bold" fill="black" fontSize={ptToSvgUnits(fontSize)}>Tally marks</text>
-                )}
-                <text x={col1Width + col2Width + col3Width / 2} y={headerHeight / 2 + 6} textAnchor="middle" fontWeight="bold" fill="black" fontSize={ptToSvgUnits(fontSize)}>Frequency</text>
-              </g>
+        <main
+          ref={containerRef}
+          className="flex-1 bg-gray-100 overflow-auto flex p-4 relative canvas-viewport"
+          onMouseMove={handleCropMouseMove}
+          onMouseUp={handleCropMouseUp}
+        >
+          <div
+            className="m-auto shrink-0 bg-white shadow-md rounded-lg overflow-hidden border border-gray-200 p-6"
+            onContextMenu={handleSvgContextMenu}
+          >
+            <div style={{ width: svgWidthPx * previewScale, height: svgHeightPx * previewScale }}>
+              <div
+                style={{
+                  width: svgWidthPx,
+                  height: svgHeightPx,
+                  transform: `scale(${previewScale})`,
+                  transformOrigin: 'top left'
+                }}
+              >
+                <svg 
+                  id="frequency-table-svg"
+                  ref={svgRef}
+                  width={svgWidthPx} 
+                  height={svgHeightPx} 
+                  viewBox={customViewBox || `-2 -2 ${svgWidthPx} ${svgHeightPx}`} 
+                  xmlns="http://www.w3.org/2000/svg"
+                  onMouseDown={handleCropMouseDown}
+                  style={{ background: '#ffffff', fontFamily: 'sans-serif', cursor: cropMode ? 'crosshair' : 'default' }}
+                >
+                  <g className="data-layer">
+                    {/* Outer border */}
+                    <rect x={0} y={0} width={tableWidth} height={tableHeight} fill="none" stroke="black" strokeWidth="2" />
+                    
+                    {/* Header Hit Area & Text */}
+                    <g data-target-type="header" style={{ cursor: 'context-menu' }}>
+                      <rect x={0} y={0} width={tableWidth} height={headerHeight} fill="transparent" />
+                      <text x={col1Width / 2} y={headerHeight / 2 + 6} textAnchor="middle" fontWeight="bold" fill="black" fontSize={ptToSvgUnits(fontSize)}>{categoryLabel}</text>
+                      {showTally && (
+                        <text x={col1Width + col2Width / 2} y={headerHeight / 2 + 6} textAnchor="middle" fontWeight="bold" fill="black" fontSize={ptToSvgUnits(fontSize)}>Tally marks</text>
+                      )}
+                      <text x={col1Width + col2Width + col3Width / 2} y={headerHeight / 2 + 6} textAnchor="middle" fontWeight="bold" fill="black" fontSize={ptToSvgUnits(fontSize)}>Frequency</text>
+                    </g>
 
-              {/* Header bottom border */}
-              <line x1={0} y1={headerHeight} x2={tableWidth} y2={headerHeight} stroke="black" strokeWidth="2" />
-              
-              {/* Row borders */}
-              {data.map((_, i) => (
-                <line key={`row-${i}`} x1={0} y1={headerHeight + (i + 1) * rowHeight} x2={tableWidth} y2={headerHeight + (i + 1) * rowHeight} stroke="black" strokeWidth="1" />
-              ))}
+                    {/* Header bottom border */}
+                    <line x1={0} y1={headerHeight} x2={tableWidth} y2={headerHeight} stroke="black" strokeWidth="2" />
+                    
+                    {/* Row borders */}
+                    {data.map((_, i) => (
+                      <line key={`row-${i}`} x1={0} y1={headerHeight + (i + 1) * rowHeight} x2={tableWidth} y2={headerHeight + (i + 1) * rowHeight} stroke="black" strokeWidth="1" />
+                    ))}
 
-              {/* Column borders */}
-              <line x1={col1Width} y1={0} x2={col1Width} y2={tableHeight} stroke="black" strokeWidth="2" />
-              {showTally && (
-                <line x1={col1Width + col2Width} y1={0} x2={col1Width + col2Width} y2={tableHeight} stroke="black" strokeWidth="2" />
-              )}
+                    {/* Column borders */}
+                    <line x1={col1Width} y1={0} x2={col1Width} y2={tableHeight} stroke="black" strokeWidth="2" />
+                    {showTally && (
+                      <line x1={col1Width + col2Width} y1={0} x2={col1Width + col2Width} y2={tableHeight} stroke="black" strokeWidth="2" />
+                    )}
 
-              {/* Data Rows */}
-              {data.map((row, i) => {
-                const yTop = headerHeight + i * rowHeight;
-                const yCenter = yTop + rowHeight / 2;
-                return (
-                  <g key={`data-${row.id}`} data-target-type="row" data-row-id={row.id} style={{ cursor: 'context-menu' }}>
-                    <rect x={0} y={yTop} width={tableWidth} height={rowHeight} fill="transparent" />
-                    <text x={col1Width / 2} y={yCenter + 6} textAnchor="middle" fill="black" fontSize={ptToSvgUnits(fontSize)}>{row.category}</text>
-                    {showTally && !studentMode && (
-                      <g transform={`translate(${col1Width + 20}, ${yCenter - 10})`}>
-                        {renderTally(row.frequency)}
+                    {/* Data Rows */}
+                    {data.map((row, i) => {
+                      const yTop = headerHeight + i * rowHeight;
+                      const yCenter = yTop + rowHeight / 2;
+                      return (
+                        <g key={`data-${row.id}`} data-target-type="row" data-row-id={row.id} style={{ cursor: 'context-menu' }}>
+                          <rect x={0} y={yTop} width={tableWidth} height={rowHeight} fill="transparent" />
+                          <text x={col1Width / 2} y={yCenter + 6} textAnchor="middle" fill="black" fontSize={ptToSvgUnits(fontSize)}>{row.category}</text>
+                          {showTally && !studentMode && (
+                            <g transform={`translate(${col1Width + 20}, ${yCenter - 10})`}>
+                              {renderTally(row.frequency)}
+                            </g>
+                          )}
+                          {!studentMode && <text x={col1Width + col2Width + col3Width / 2} y={yCenter + 6} textAnchor="middle" fill="black" fontSize={ptToSvgUnits(fontSize)}>{row.frequency}</text>}
+                        </g>
+                      );
+                    })}
+
+                    {/* Total Row */}
+                    {showTotal && (
+                      <g data-target-type="total" style={{ cursor: 'context-menu' }}>
+                        <rect x={0} y={tableHeight - rowHeight} width={tableWidth} height={rowHeight} fill="transparent" />
+                        <text x={col1Width / 2} y={tableHeight - rowHeight / 2 + 6} textAnchor="middle" fontWeight="bold" fill="black" fontSize={ptToSvgUnits(fontSize)}>Total</text>
+                        {!studentMode && <text x={col1Width + col2Width + col3Width / 2} y={tableHeight - rowHeight / 2 + 6} textAnchor="middle" fontWeight="bold" fill="black" fontSize={ptToSvgUnits(fontSize)}>{totalFrequency}</text>}
                       </g>
                     )}
-                    {!studentMode && <text x={col1Width + col2Width + col3Width / 2} y={yCenter + 6} textAnchor="middle" fill="black" fontSize={ptToSvgUnits(fontSize)}>{row.frequency}</text>}
                   </g>
-                );
-              })}
-
-              {/* Total Row */}
-              {showTotal && (
-                <g data-target-type="total" style={{ cursor: 'context-menu' }}>
-                  <rect x={0} y={tableHeight - rowHeight} width={tableWidth} height={rowHeight} fill="transparent" />
-                  <text x={col1Width / 2} y={tableHeight - rowHeight / 2 + 6} textAnchor="middle" fontWeight="bold" fill="black" fontSize={ptToSvgUnits(fontSize)}>Total</text>
-                  {!studentMode && <text x={col1Width + col2Width + col3Width / 2} y={tableHeight - rowHeight / 2 + 6} textAnchor="middle" fontWeight="bold" fill="black" fontSize={ptToSvgUnits(fontSize)}>{totalFrequency}</text>}
-                </g>
-              )}
-            </svg>
+                  {cropMode && selectionBox && (
+                    <rect
+                      x={selectionBox.x}
+                      y={selectionBox.y}
+                      width={selectionBox.w}
+                      height={selectionBox.h}
+                      fill="rgba(59, 130, 246, 0.2)"
+                      stroke="#2563eb"
+                      strokeWidth={2 / previewScale}
+                      strokeDasharray={`${5 / previewScale},${5 / previewScale}`}
+                      pointerEvents="none"
+                    />
+                  )}
+                </svg>
+              </div>
+            </div>
           </div>
           {contextMenu && menuConfig && (
             <GraphContextMenu

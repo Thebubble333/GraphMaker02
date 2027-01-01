@@ -117,28 +117,42 @@ export const FunctionList: React.FC<FunctionListProps> = ({
               )}
               <div className="flex-1 min-w-0 flex flex-col gap-1">
                   {f.isParametric ? (
-                      <>
-                          <div className="flex items-center gap-1.5">
-                              <span className="font-serif italic text-gray-500 text-xs w-9 shrink-0">x(t)=</span>
-                              <input 
-                                  type="text" 
-                                  value={f.expression}
-                                  onChange={(e) => onUpdateFunction(f.id, { expression: e.target.value })}
-                                  placeholder="e.g. cos(t)"
-                                  className="w-full min-w-0 border border-gray-300 rounded px-2 py-1 text-sm font-mono focus:border-blue-500 focus:outline-none"
-                              />
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                              <span className="font-serif italic text-gray-500 text-xs w-9 shrink-0">y(t)=</span>
-                              <input 
-                                  type="text" 
-                                  value={f.yExpression || ''}
-                                  onChange={(e) => onUpdateFunction(f.id, { yExpression: e.target.value })}
-                                  placeholder="e.g. sin(t)"
-                                  className="w-full min-w-0 border border-gray-300 rounded px-2 py-1 text-sm font-mono focus:border-blue-500 focus:outline-none"
-                              />
-                          </div>
-                      </>
+                      (() => {
+                          const xValid = isExpressionValid(f.expression);
+                          const yValid = isExpressionValid(f.yExpression || '0');
+                          return (
+                          <>
+                              <div className="flex items-center gap-1.5">
+                                  <span className="font-serif italic text-gray-500 text-xs w-9 shrink-0">x(t)=</span>
+                                  <input 
+                                      type="text" 
+                                      value={f.expression}
+                                      onChange={(e) => onUpdateFunction(f.id, { expression: e.target.value })}
+                                      placeholder="e.g. cos(t)"
+                                      className={`w-full min-w-0 border rounded px-2 py-1 text-sm font-mono focus:outline-none ${
+                                          !xValid
+                                              ? 'border-red-300 bg-red-50/30 focus:border-red-500'
+                                              : 'border-gray-300 focus:border-blue-500'
+                                      }`}
+                                  />
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                  <span className="font-serif italic text-gray-500 text-xs w-9 shrink-0">y(t)=</span>
+                                  <input 
+                                      type="text" 
+                                      value={f.yExpression || ''}
+                                      onChange={(e) => onUpdateFunction(f.id, { yExpression: e.target.value })}
+                                      placeholder="e.g. sin(t)"
+                                      className={`w-full min-w-0 border rounded px-2 py-1 text-sm font-mono focus:outline-none ${
+                                          !yValid
+                                              ? 'border-red-300 bg-red-50/30 focus:border-red-500'
+                                              : 'border-gray-300 focus:border-blue-500'
+                                      }`}
+                                  />
+                              </div>
+                          </>
+                          );
+                      })()
                   ) : (
                       (() => {
                           if (isParameter) {
@@ -222,7 +236,9 @@ export const FunctionList: React.FC<FunctionListProps> = ({
                                           }`}
                                       />
                                       {f.locked && (
-                                          <Lock size={12} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400" title="Locked to Tangent/Normal tool" />
+                                          <span title="Locked to Tangent/Normal tool" className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 inline-flex">
+                                              <Lock size={12} />
+                                          </span>
                                       )}
                                   </div>
                               </div>

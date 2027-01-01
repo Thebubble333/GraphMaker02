@@ -609,22 +609,46 @@ export const analyzeGraphIntersection = (f1: FunctionDef, f2: FunctionDef, xRang
 // ... (Rest of file remains unchanged)
 export const getLinearCoeffs = (expr: string): {a: number, b: number, c: number} | null => {
     try {
-        const node = math.parse(expr);
+        const cleaned = preprocessMathExpression(expr).parsed;
+        if (!cleaned) return null;
+        const node = math.parse(cleaned);
         const c = node.evaluate({x: 0, y: 0});
-        const ax = node.evaluate({x: 1, y: 0}) - c;
-        const by = node.evaluate({x: 0, y: 1}) - c;
-        const test = node.evaluate({x: 1, y: 1});
-        if (Math.abs(test - (ax + by + c)) > 1e-9) return null;
-        return {a: ax, b: by, c: c};
+        const v10 = node.evaluate({x: 1, y: 0});
+        const v01 = node.evaluate({x: 0, y: 1});
+        if (typeof c !== 'number' || typeof v10 !== 'number' || typeof v01 !== 'number') return null;
+        if (!Number.isFinite(c) || !Number.isFinite(v10) || !Number.isFinite(v01)) return null;
+        const a = v10 - c;
+        const b = v01 - c;
+        // Verify true linearity across multiple points (rejects x^2, y^2, x*y, etc.)
+        const testPts: [number, number][] = [[1, 1], [2, 0], [0, 2], [-1, 3]];
+        for (const [tx, ty] of testPts) {
+            const val = node.evaluate({ x: tx, y: ty });
+            if (typeof val !== 'number' || !Number.isFinite(val)) return null;
+            if (Math.abs(val - (a * tx + b * ty + c)) > 1e-7) return null;
+        }
+        return { a, b, c };
     } catch { return null; }
 };
 
+const flipInequalityOp = (op: string): string => {
+    if (op === '<') return '>';
+    if (op === '>') return '<';
+    if (op === '<=') return '>=';
+    if (op === '>=') return '<=';
+    return op;
+};
+
 export const parseAdvancedInequality = (text: string): { type: 'y' | 'x', expression: string, operator: string }[] => {
+    const normalized = text
+        .replace(/≤/g, '<=')
+        .replace(/≥/g, '>=')
+        .replace(/\u2212/g, '-');
+
     const ops = ['<=', '>=', '<', '>'];
-    let parts: string[] = [];
-    let foundOps: string[] = [];
+    const parts: string[] = [];
+    const foundOps: string[] = [];
     
-    let current = text;
+    let current = normalized;
     while (true) {
         let firstIdx = Infinity;
         let firstOp = '';
@@ -648,37 +672,28 @@ export const parseAdvancedInequality = (text: string): { type: 'y' | 'x', expres
 
     const results: { type: 'y' | 'x', expression: string, operator: string }[] = [];
 
-    const handlePair = (left: string, op: string, right: string, reverse: boolean) => {
-        const coeffs = getLinearCoeffs(left);
-        const k = parseFloat(right);
-        if (coeffs && !isNaN(k)) {
-            let {a, b, c} = coeffs;
-            let currentOp = op;
-            if (reverse) {
-                if (currentOp === '<') currentOp = '>';
-                else if (currentOp === '>') currentOp = '<';
-                else if (currentOp === '<=') currentOp = '>=';
-                else if (currentOp === '>=') currentOp = '<=';
-            }
-            
-            if (Math.abs(b) > 1e-9) {
-                const finalOp = b > 0 ? currentOp : (currentOp === '<' ? '>' : currentOp === '>' ? '<' : currentOp === '<=' ? '>=' : '<=');
-                results.push({ type: 'y', expression: `(${k} - ${c} - (${a}) * x) / (${b})`, operator: finalOp });
-            } else if (Math.abs(a) > 1e-9) {
-                const finalOp = a > 0 ? currentOp : (currentOp === '<' ? '>' : currentOp === '>' ? '<' : currentOp === '<=' ? '>=' : '<=');
-                results.push({ type: 'x', expression: `(${k} - ${c}) / (${a})`, operator: finalOp });
-            }
+    const handlePair = (left: string, op: string, right: string) => {
+        if (!left || !right) return;
+        const leftCoeffs = getLinearCoeffs(left);
+        const rightCoeffs = getLinearCoeffs(right);
+        if (!leftCoeffs || !rightCoeffs) return;
+
+        // Rearrange (left) op (right) => a*x + b*y + c op 0
+        const a = leftCoeffs.a - rightCoeffs.a;
+        const b = leftCoeffs.b - rightCoeffs.b;
+        const c = leftCoeffs.c - rightCoeffs.c;
+
+        if (Math.abs(b) > 1e-9) {
+            const finalOp = b > 0 ? op : flipInequalityOp(op);
+            results.push({ type: 'y', expression: `(${-c} - (${a}) * x) / (${b})`, operator: finalOp });
+        } else if (Math.abs(a) > 1e-9) {
+            const finalOp = a > 0 ? op : flipInequalityOp(op);
+            results.push({ type: 'x', expression: `(${-c}) / (${a})`, operator: finalOp });
         }
     };
 
-    if (parts.length === 2) {
-        if (!isNaN(parseFloat(parts[1]))) handlePair(parts[0], foundOps[0], parts[1], false);
-        else if (!isNaN(parseFloat(parts[0]))) handlePair(parts[1], foundOps[0], parts[0], true);
-    } else if (parts.length === 3) {
-        const m = parseFloat(parts[0]);
-        const n = parseFloat(parts[2]);
-        if (!isNaN(m)) handlePair(parts[1], foundOps[0], parts[0], true);
-        if (!isNaN(n)) handlePair(parts[1], foundOps[1], parts[2], false);
+    for (let i = 0; i < foundOps.length; i++) {
+        handlePair(parts[i], foundOps[i], parts[i + 1]);
     }
 
     return results;
@@ -692,55 +707,126 @@ export interface ParsedInterval {
     endInclusive: boolean;
 }
 
+const evalIntervalBound = (raw: string): number | null => {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    try {
+        const cleaned = preprocessMathExpression(trimmed).parsed;
+        if (!cleaned || /\bx\b/i.test(cleaned)) return null;
+        const val = math.evaluate(cleaned);
+        if (typeof val === 'number' && Number.isFinite(val)) return val;
+        return null;
+    } catch {
+        return null;
+    }
+};
+
 const parseSingleInterval = (text: string): ParsedInterval | null => {
-    const clean = text.trim();
+    const clean = text
+        .trim()
+        .replace(/\u2212/g, '-')
+        .replace(/≤/g, '<=')
+        .replace(/≥/g, '>=')
+        .replace(/∞/g, 'inf');
     if (!clean) return null;
 
-    // 1. Bracket notation: [2, 5), (-inf, 3], etc. 
-    // Relaxed comma check to allow spaces like [-2, 3]
-    const bracketRegex = /^([(\[])([-+]?\d*\.?\d+|(-?inf))\s*,\s*([-+]?\d*\.?\d+|(inf))([)\]])$/i;
+    // 1. Bracket notation: [2, 5), (-inf, 3], [-pi, pi/2], (-∞, +∞)
+    const bracketRegex = /^([(\[])\s*([^,]+?)\s*,\s*([^,]+?)\s*([)\]])$/;
     const bracketMatch = clean.match(bracketRegex);
     if (bracketMatch) {
-        const startRaw = bracketMatch[2].toLowerCase();
-        const endRaw = bracketMatch[4].toLowerCase();
-        const start = startRaw.includes('inf') ? null : parseFloat(startRaw);
-        const end = endRaw.includes('inf') ? null : parseFloat(endRaw);
-        return {
-            start,
-            end,
-            startInclusive: bracketMatch[1] === '[',
-            endInclusive: bracketMatch[6] === ']'
-        };
+        const startRaw = bracketMatch[2].trim();
+        const endRaw = bracketMatch[3].trim();
+
+        let start: number | null;
+        if (/^-\s*(?:inf|infinity)$/i.test(startRaw)) {
+            start = null;
+        } else if (/^\+?\s*(?:inf|infinity)$/i.test(startRaw)) {
+            return null; // +inf cannot be lower bound
+        } else {
+            start = evalIntervalBound(startRaw);
+            if (start === null) return null;
+        }
+
+        let end: number | null;
+        if (/^\+?\s*(?:inf|infinity)$/i.test(endRaw)) {
+            end = null;
+        } else if (/^-\s*(?:inf|infinity)$/i.test(endRaw)) {
+            return null; // -inf cannot be upper bound
+        } else {
+            end = evalIntervalBound(endRaw);
+            if (end === null) return null;
+        }
+
+        const startInclusive = start !== null && bracketMatch[1] === '[';
+        const endInclusive = end !== null && bracketMatch[4] === ']';
+
+        if (start !== null && end !== null) {
+            if (start > end + 1e-12) return null;
+            if (Math.abs(start - end) <= 1e-12) {
+                return (startInclusive && endInclusive)
+                    ? { start, end: start, startInclusive: true, endInclusive: true }
+                    : null;
+            }
+        }
+
+        return { start, end, startInclusive, endInclusive };
     }
 
-    // 2. Simple inequalities: x > 5, x <= -2
-    const simpleRegex = /^x\s*([<>]=?)\s*([-+]?\d*\.?\d+)$/i;
-    const simpleMatch = clean.match(simpleRegex);
-    if (simpleMatch) {
-        const op = simpleMatch[1];
-        const val = parseFloat(simpleMatch[2]);
+    // 2. Double inequalities: -2 < x <= 5, 5 >= x > -pi/2
+    const doubleRegex = /^(.+?)\s*([<>]=?)\s*x\s*([<>]=?)\s*(.+)$/i;
+    const doubleMatch = clean.match(doubleRegex);
+    if (doubleMatch) {
+        const v1 = evalIntervalBound(doubleMatch[1]);
+        const op1 = doubleMatch[2];
+        const op2 = doubleMatch[3];
+        const v2 = evalIntervalBound(doubleMatch[4]);
+        if (v1 === null || v2 === null) return null;
+
+        const inc1 = op1.includes('=');
+        const inc2 = op2.includes('=');
+        if (op1.startsWith('<') && op2.startsWith('<')) {
+            if (v1 > v2 + 1e-12) return null;
+            if (Math.abs(v1 - v2) <= 1e-12) {
+                return (inc1 && inc2) ? { start: v1, end: v1, startInclusive: true, endInclusive: true } : null;
+            }
+            return { start: v1, end: v2, startInclusive: inc1, endInclusive: inc2 };
+        }
+        if (op1.startsWith('>') && op2.startsWith('>')) {
+            if (v2 > v1 + 1e-12) return null;
+            if (Math.abs(v2 - v1) <= 1e-12) {
+                return (inc1 && inc2) ? { start: v2, end: v2, startInclusive: true, endInclusive: true } : null;
+            }
+            return { start: v2, end: v1, startInclusive: inc2, endInclusive: inc1 };
+        }
+        return null;
+    }
+
+    // 3. Simple inequalities or equality: x > 5, x <= -2, x = 3, x >= pi/2
+    const simpleFwdRegex = /^x\s*([<>]=?|=)\s*(.+)$/i;
+    const simpleFwdMatch = clean.match(simpleFwdRegex);
+    if (simpleFwdMatch) {
+        const op = simpleFwdMatch[1];
+        const val = evalIntervalBound(simpleFwdMatch[2]);
+        if (val === null) return null;
+        if (op === '=') return { start: val, end: val, startInclusive: true, endInclusive: true };
         if (op === '>') return { start: val, end: null, startInclusive: false, endInclusive: false };
         if (op === '>=') return { start: val, end: null, startInclusive: true, endInclusive: false };
         if (op === '<') return { start: null, end: val, startInclusive: false, endInclusive: false };
         if (op === '<=') return { start: null, end: val, startInclusive: false, endInclusive: true };
     }
 
-    // 3. Double inequalities: -2 < x <= 5
-    const doubleRegex = /^([-+]?\d*\.?\d+)\s*([<>]=?)\s*x\s*([<>]=?)\s*([-+]?\d*\.?\d+)$/i;
-    const doubleMatch = clean.match(doubleRegex);
-    if (doubleMatch) {
-        const v1 = parseFloat(doubleMatch[1]);
-        const op1 = doubleMatch[2];
-        const op2 = doubleMatch[3];
-        const v2 = parseFloat(doubleMatch[4]);
-        const startInclusive = op1.includes('=');
-        const endInclusive = op2.includes('=');
-        if (op1.startsWith('<') && op2.startsWith('<')) {
-            return { start: v1, end: v2, startInclusive, endInclusive };
-        }
-        if (op1.startsWith('>') && op2.startsWith('>')) {
-            return { start: v2, end: v1, startInclusive: endInclusive, endInclusive: startInclusive };
-        }
+    // 4. Reversed simple inequalities or equality: 5 < x, -2 >= x, 3 = x
+    const simpleRevRegex = /^(.+?)\s*([<>]=?|=)\s*x$/i;
+    const simpleRevMatch = clean.match(simpleRevRegex);
+    if (simpleRevMatch) {
+        const val = evalIntervalBound(simpleRevMatch[1]);
+        const op = simpleRevMatch[2];
+        if (val === null) return null;
+        if (op === '=') return { start: val, end: val, startInclusive: true, endInclusive: true };
+        if (op === '<') return { start: val, end: null, startInclusive: false, endInclusive: false };
+        if (op === '<=') return { start: val, end: null, startInclusive: true, endInclusive: false };
+        if (op === '>') return { start: null, end: val, startInclusive: false, endInclusive: false };
+        if (op === '>=') return { start: null, end: val, startInclusive: false, endInclusive: true };
     }
 
     return null;
@@ -771,7 +857,7 @@ const intersectIntervals = (a: ParsedInterval, b: ParsedInterval): ParsedInterva
 
     let endInclusive = true;
     if (end === endA && !a.endInclusive) endInclusive = false;
-    if (end === window.Infinity && !b.endInclusive) endInclusive = false;
+    if (end === endB && !b.endInclusive) endInclusive = false;
     if (end === Infinity) endInclusive = false;
 
     return { 
@@ -783,13 +869,13 @@ const intersectIntervals = (a: ParsedInterval, b: ParsedInterval): ParsedInterva
 };
 
 export const parseIntervalExpression = (text: string): ParsedInterval[] => {
-    // 1. Handle Union (U, ∪, |, OR)
-    const unionParts = text.split(/\s*(?:U|∪|\||OR)\s*/i);
+    // 1. Handle Union (U, ∪, |, OR) without splitting inside math identifiers like floor() or round()
+    const unionParts = text.split(/\s*(?:∪|\|)\s*|\s+(?:U|OR)\s+|(?<=[\])])\s*U\s*(?=[\[(])/i);
     const results: ParsedInterval[] = [];
 
     for (const part of unionParts) {
-        // 2. Handle Intersection (^, ∩, &, AND)
-        const intersectionParts = part.split(/\s*(?:\^|∩|&|AND)\s*/i);
+        // 2. Handle Intersection (^, ∩, &, AND) without splitting exponentiation like 2^3
+        const intersectionParts = part.split(/\s*(?:∩|&)\s*|\s+(?:\^|AND)\s+|(?<=[\])])\s*\^\s*(?=[\[(])/i);
         let current: ParsedInterval | null = null;
         let valid = true;
 

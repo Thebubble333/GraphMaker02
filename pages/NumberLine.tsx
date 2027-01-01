@@ -214,6 +214,13 @@ const NumberLine: React.FC = () => {
         segments.forEach((parsed, segIdx) => {
             const mathStartX = parsed.start === null ? xStart : engine.mathToScreen(parsed.start, 0)[0];
             const mathEndX = parsed.end === null ? xEnd : engine.mathToScreen(parsed.end, 0)[0];
+
+            if (parsed.start !== null && parsed.end !== null && Math.abs(parsed.start - parsed.end) < 1e-9) {
+                intChildren.push(<circle key={`${int.id}-${segIdx}-hit`} cx={mathStartX} cy={baselineY} r={10} fill="transparent" />);
+                intChildren.push(<circle key={`${int.id}-${segIdx}-pt`} cx={mathStartX} cy={baselineY} r={5} fill={(parsed.startInclusive && parsed.endInclusive) ? int.color : 'white'} stroke={int.color} strokeWidth={2} />);
+                return;
+            }
+
             const lineStartX = parsed.start === null ? mathStartX + arrowW : mathStartX;
             const lineEndX = parsed.end === null ? mathEndX - arrowW : mathEndX;
 
@@ -489,6 +496,10 @@ const NumberLine: React.FC = () => {
             onExportData={() => exportToFile('number_line.json')}
             onImportData={importFromFile}
             onUndo={undo} onRedo={redo} canUndo={canUndo} canRedo={canRedo}
+            onClearAll={() => {
+                forceSnapshot();
+                setIntervals([]);
+            }}
             onDefaultSettings={handleResetDefaultSettings}
         />
       </header>
@@ -511,6 +522,7 @@ const NumberLine: React.FC = () => {
                       <div className="p-2 space-y-2">
                           {intervals.map(int => {
                               const isHighlighted = highlightedItemId === `interval-${int.id}`;
+                              const isInvalid = Boolean(int.expression.trim()) && parseIntervalExpression(int.expression).length === 0;
                               return (
                                   <div
                                       key={int.id}
@@ -521,11 +533,26 @@ const NumberLine: React.FC = () => {
                                               : 'border-gray-200 hover:border-green-300'
                                       }`}
                                   >
-                                      <div className="flex items-center gap-2 mb-2">
-                                          <input type="text" value={int.expression} onChange={(e) => updateInterval(int.id, { expression: e.target.value })} placeholder="e.g. [-2, 5] or x > 3" className="flex-1 border border-gray-300 rounded px-2 py-1 text-sm focus:border-green-500 focus:outline-none" />
+                                      <div className="flex items-center gap-2 mb-1">
+                                          <input
+                                              type="text"
+                                              value={int.expression}
+                                              onChange={(e) => updateInterval(int.id, { expression: e.target.value })}
+                                              placeholder="e.g. [-2, 5] or x > 3"
+                                              className={`flex-1 border rounded px-2 py-1 text-sm focus:outline-none ${
+                                                  isInvalid
+                                                      ? 'border-red-300 bg-red-50/30 focus:border-red-500'
+                                                      : 'border-gray-300 focus:border-green-500'
+                                              }`}
+                                          />
                                           <button onClick={() => updateInterval(int.id, { visible: !int.visible })} className="text-gray-400" title={int.visible ? 'Hide' : 'Show'}>{int.visible ? <Eye size={16} /> : <EyeOff size={16} />}</button>
                                           <button onClick={() => removeInterval(int.id)} className="text-gray-400 hover:text-red-500" title="Delete"><Trash2 size={16} /></button>
                                       </div>
+                                      {isInvalid && (
+                                          <div className="text-[10px] text-red-600 mb-1.5">
+                                              Unrecognized interval (try e.g. [-2, 5], x &gt;= 3, or 1 &lt; x &lt; 4)
+                                          </div>
+                                      )}
                                       <div className="mb-2">
                                          <RichInput 
                                             value={int.label} 

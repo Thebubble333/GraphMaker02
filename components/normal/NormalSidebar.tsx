@@ -212,7 +212,7 @@ export const NormalSidebar: React.FC<NormalSidebarProps> = ({
   );
 
   return (
-    <div className="w-80 bg-white border-r border-gray-200 flex flex-col h-full shrink-0">
+    <div className="w-80 bg-white border-r border-gray-200 flex flex-col h-full shrink-0 tool-sidebar">
       {/* Top 4-Tab Bar */}
       <div className="flex border-b border-gray-200 bg-gray-50/70">
         {(

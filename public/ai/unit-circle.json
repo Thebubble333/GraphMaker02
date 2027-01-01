@@ -1,0 +1,478 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://thebubble333.github.io/GraphMaker02/ai/unit-circle.json",
+  "slug": "unit-circle",
+  "name": "Unit Circle",
+  "category": "cartesian",
+  "description": "Render interactive unit circle diagrams with exact surd coordinates, radians/degrees, ASTC quadrant signs, reference right triangles, cos/sin/tan projections, trig guide lines, and multi-revolution spiral arcs.",
+  "defaultWidthCm": 13.5,
+  "defaultHeightCm": 12.6,
+  "deepLinkFormat": "https://thebubble333.github.io/GraphMaker02/?tool=unit-circle&config=<URL_ENCODED_JSON>",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "preset": {
+        "type": "string",
+        "description": "Preset ID or name e.g. \"methods-full-reference\", \"yr10-reference-triangle\", \"yr10-astc-quadrants\", \"yr10-blank-worksheet\", \"yr10-first-quadrant\", \"methods-solve-sin\", \"methods-symmetry-identities\", \"methods-tangent-projection\", \"spesh-multi-revolution\", \"methods-exam-unknown-p\""
+      },
+      "presetId": {
+        "type": "string"
+      },
+      "axes": {
+        "type": "object",
+        "properties": {
+          "showAxes": {
+            "type": "boolean"
+          },
+          "showAxisArrows": {
+            "type": "boolean"
+          },
+          "xAxisLabel": {
+            "type": "string"
+          },
+          "yAxisLabel": {
+            "type": "string"
+          },
+          "showOriginLabel": {
+            "type": "boolean"
+          },
+          "originLabel": {
+            "type": "string"
+          },
+          "showUnitTicks": {
+            "type": "boolean"
+          },
+          "gridMode": {
+            "type": "string",
+            "enum": [
+              "none",
+              "half",
+              "quarter"
+            ]
+          },
+          "showRadiusLabel": {
+            "type": "boolean"
+          },
+          "radiusLabel": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "quadrants": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "scheme": {
+            "type": "string",
+            "enum": [
+              "astc-letters",
+              "astc-words",
+              "astc-trig",
+              "cast-letters",
+              "cast-words",
+              "roman",
+              "q-num",
+              "signs-only"
+            ]
+          },
+          "placement": {
+            "type": "string",
+            "enum": [
+              "inside",
+              "corners"
+            ]
+          },
+          "showSigns": {
+            "type": "boolean"
+          },
+          "showRomanNumerals": {
+            "type": "boolean"
+          },
+          "shadeQuadrants": {
+            "type": "boolean"
+          },
+          "opacity": {
+            "type": "number"
+          },
+          "fontSizeScale": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false
+      },
+      "standardPoints": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "activeIndices": {
+            "type": "array",
+            "items": {
+              "type": "boolean"
+            }
+          },
+          "coordinateMode": {
+            "type": "string",
+            "enum": [
+              "exact-rational",
+              "exact-unrational",
+              "decimal",
+              "blanks",
+              "none"
+            ]
+          },
+          "angleMode": {
+            "type": "string",
+            "enum": [
+              "radians",
+              "degrees",
+              "both",
+              "blanks",
+              "none"
+            ]
+          },
+          "radianRange": {
+            "type": "string",
+            "enum": [
+              "0-2pi",
+              "negpi-pi"
+            ]
+          },
+          "anglePlacement": {
+            "type": "string",
+            "enum": [
+              "inside",
+              "outside"
+            ]
+          },
+          "showSpokes": {
+            "type": "boolean"
+          },
+          "spokeStyle": {
+            "type": "string",
+            "enum": [
+              "solid",
+              "dashed",
+              "dotted"
+            ]
+          },
+          "showDots": {
+            "type": "boolean"
+          },
+          "showTicks": {
+            "type": "boolean"
+          },
+          "showTanRim": {
+            "type": "boolean"
+          },
+          "overrides": {
+            "type": "object"
+          }
+        },
+        "additionalProperties": false
+      },
+      "angles": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "visible": {
+              "type": "boolean"
+            },
+            "deg": {
+              "type": "number"
+            },
+            "color": {
+              "type": "string"
+            },
+            "showRay": {
+              "type": "boolean"
+            },
+            "rayStyle": {
+              "type": "string",
+              "enum": [
+                "solid",
+                "dashed",
+                "dotted"
+              ]
+            },
+            "showPoint": {
+              "type": "boolean"
+            },
+            "pointPrefix": {
+              "type": "string"
+            },
+            "pointLabelMode": {
+              "type": "string",
+              "enum": [
+                "exact-rational",
+                "exact-unrational",
+                "symbolic-trig",
+                "decimal",
+                "custom",
+                "blank",
+                "none"
+              ]
+            },
+            "customPointLabel": {
+              "type": "string"
+            },
+            "pointLabelOffset": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": false
+            },
+            "showAngleArc": {
+              "type": "boolean"
+            },
+            "arcRadiusFrac": {
+              "type": "number"
+            },
+            "arcArrow": {
+              "type": "boolean"
+            },
+            "arcLabelMode": {
+              "type": "string",
+              "enum": [
+                "radians",
+                "degrees",
+                "both",
+                "theta",
+                "custom",
+                "none"
+              ]
+            },
+            "customArcLabel": {
+              "type": "string"
+            },
+            "arcLabelOffset": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": false
+            },
+            "showRefTriangle": {
+              "type": "boolean"
+            },
+            "triangleFillOpacity": {
+              "type": "number"
+            },
+            "trianglePattern": {
+              "type": "string",
+              "enum": [
+                "solid",
+                "stripes-right",
+                "stripes-left",
+                "dots"
+              ]
+            },
+            "showRightAngleMark": {
+              "type": "boolean"
+            },
+            "showRefAngleArc": {
+              "type": "boolean"
+            },
+            "refAngleLabelMode": {
+              "type": "string",
+              "enum": [
+                "auto-rad",
+                "auto-deg",
+                "alpha",
+                "custom",
+                "none"
+              ]
+            },
+            "customRefAngleLabel": {
+              "type": "string"
+            },
+            "showTriangleSides": {
+              "type": "boolean"
+            },
+            "sideLabelMode": {
+              "type": "string",
+              "enum": [
+                "exact-rational",
+                "exact-unrational",
+                "symbolic",
+                "lengths-positive",
+                "custom"
+              ]
+            },
+            "customCosLabel": {
+              "type": "string"
+            },
+            "customSinLabel": {
+              "type": "string"
+            },
+            "customHypLabel": {
+              "type": "string"
+            },
+            "showHypLabel": {
+              "type": "boolean"
+            },
+            "showCosProjection": {
+              "type": "boolean"
+            },
+            "showSinProjection": {
+              "type": "boolean"
+            },
+            "showDropToXAxis": {
+              "type": "boolean"
+            },
+            "showDropToYAxis": {
+              "type": "boolean"
+            },
+            "showAxisProjTicks": {
+              "type": "boolean"
+            },
+            "showTanProjection": {
+              "type": "boolean"
+            },
+            "showSecLabel": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "guides": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "func": {
+              "type": "string",
+              "enum": [
+                "sin",
+                "cos",
+                "tan"
+              ]
+            },
+            "value": {
+              "type": "number"
+            },
+            "valueLabel": {
+              "type": "string"
+            },
+            "color": {
+              "type": "string"
+            },
+            "lineStyle": {
+              "type": "string",
+              "enum": [
+                "solid",
+                "dashed",
+                "dotted"
+              ]
+            },
+            "showIntersections": {
+              "type": "boolean"
+            },
+            "showLabel": {
+              "type": "boolean"
+            },
+            "visible": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "title": {
+        "type": "string"
+      },
+      "showTitle": {
+        "type": "boolean"
+      },
+      "showLegend": {
+        "type": "boolean"
+      },
+      "legendPos": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false
+      },
+      "dimCm": {
+        "type": "object",
+        "properties": {
+          "width": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false
+      },
+      "fontSizePt": {
+        "type": "number"
+      },
+      "circleRadiusScale": {
+        "type": "number"
+      },
+      "circleStrokeWidth": {
+        "type": "number"
+      },
+      "circleColor": {
+        "type": "string"
+      },
+      "bwExamMode": {
+        "type": "boolean"
+      },
+      "patternSpacing": {
+        "type": "number"
+      },
+      "patternStrokeWidth": {
+        "type": "number"
+      }
+    },
+    "additionalProperties": false
+  },
+  "example": {
+    "preset": "yr10-reference-triangle",
+    "angles": [
+      {
+        "deg": 120,
+        "color": "#2563eb",
+        "showRefTriangle": true,
+        "showTriangleSides": true,
+        "showCosProjection": true,
+        "showSinProjection": true
+      }
+    ]
+  },
+  "deepLinkExample": "https://thebubble333.github.io/GraphMaker02/?tool=unit-circle&config=%7B%22preset%22%3A%22yr10-reference-triangle%22%2C%22angles%22%3A%5B%7B%22deg%22%3A120%2C%22color%22%3A%22%232563eb%22%2C%22showRefTriangle%22%3Atrue%2C%22showTriangleSides%22%3Atrue%2C%22showCosProjection%22%3Atrue%2C%22showSinProjection%22%3Atrue%7D%5D%7D"
+}

@@ -1,0 +1,19 @@
+{
+  "tool": "unit-circle",
+  "title": "Unit Circle Reference Triangle (120° / 2π/3)",
+  "description": "Spotlight angle at 120° (2π/3) with exact surd coordinates, shaded reference triangle, acute angle α, and cos/sin projections.",
+  "deepLink": "https://thebubble333.github.io/GraphMaker02/?tool=unit-circle&config=%7B%22preset%22%3A%22yr10-reference-triangle%22%2C%22angles%22%3A%5B%7B%22deg%22%3A120%2C%22color%22%3A%22%232563eb%22%2C%22showRefTriangle%22%3Atrue%2C%22showTriangleSides%22%3Atrue%2C%22showCosProjection%22%3Atrue%2C%22showSinProjection%22%3Atrue%7D%5D%7D",
+  "payload": {
+    "preset": "yr10-reference-triangle",
+    "angles": [
+      {
+        "deg": 120,
+        "color": "#2563eb",
+        "showRefTriangle": true,
+        "showTriangleSides": true,
+        "showCosProjection": true,
+        "showSinProjection": true
+      }
+    ]
+  }
+}

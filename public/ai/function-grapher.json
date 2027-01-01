@@ -102,6 +102,21 @@
             "label": {
               "type": "string"
             },
+            "showLabel": {
+              "type": "boolean"
+            },
+            "customLabelOffset": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              }
+            },
             "color": {
               "type": "string"
             },
@@ -109,10 +124,86 @@
               "type": "string",
               "enum": [
                 "filled",
-                "hollow"
-              ]
+                "hollow",
+                "none"
+              ],
+              "description": "\"filled\", \"hollow\", or \"none\" for a standalone label with no dot."
             },
             "size": {
+              "type": "number"
+            },
+            "visible": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      "arrows": {
+        "type": "array",
+        "description": "Optional annotation arrows between labels, points, or coordinates.",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "startX",
+            "startY",
+            "endX",
+            "endY"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "startX": {
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "startY": {
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "endX": {
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "endY": {
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "color": {
+              "type": "string"
+            },
+            "strokeWidth": {
+              "type": "number"
+            },
+            "lineType": {
+              "type": "string",
+              "enum": [
+                "solid",
+                "dashed",
+                "dotted"
+              ]
+            },
+            "headStyle": {
+              "type": "string",
+              "enum": [
+                "end",
+                "both",
+                "none"
+              ]
+            },
+            "headSize": {
+              "type": "number"
+            },
+            "curve": {
               "type": "number"
             },
             "visible": {
@@ -293,6 +384,22 @@
           },
           "piYAxis": {
             "type": "boolean"
+          },
+          "exactXAxis": {
+            "type": "boolean",
+            "description": "Render X-axis tick labels as exact values (fractions, pi multiples, radicals)."
+          },
+          "exactYAxis": {
+            "type": "boolean",
+            "description": "Render Y-axis tick labels as exact values (fractions, pi multiples, radicals)."
+          },
+          "axisFractionStyle": {
+            "type": "string",
+            "enum": [
+              "inline",
+              "display"
+            ],
+            "description": "Sizing style for axis fraction labels: \"inline\" (compact) or \"display\" (full size)."
           },
           "showZeroLabel": {
             "type": "boolean",

@@ -570,6 +570,10 @@ const InequalityGrapher: React.FC = () => {
             onExportData={() => exportToFile('inequality_grapher.json')}
             onImportData={importFromFile}
             onUndo={undo} onRedo={redo} canUndo={canUndo} canRedo={canRedo}
+            onClearAll={() => {
+                forceSnapshot();
+                setInequalities([]);
+            }}
             onDefaultSettings={handleResetDefaultSettings}
         />
       </header>

@@ -3,7 +3,6 @@ import React, { useRef } from 'react';
 import { Upload } from 'lucide-react';
 import { Page } from '../types';
 import { NAV_GROUPS } from '../config/navigation';
-import { importProjectFromFile, notifyProjectTransfer } from '../utils/projectTransfer';
 
 interface HomePageProps {
   onNavigate: (page: Page) => void;
@@ -19,6 +18,7 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
   })).filter(g => g.items.length > 0);
 
   const handleFileUpload = async (file: File) => {
+    const { importProjectFromFile, notifyProjectTransfer } = await import('../utils/projectTransfer');
     const res = await importProjectFromFile(file);
     if (res.ok) {
       notifyProjectTransfer({

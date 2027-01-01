@@ -132,13 +132,12 @@ const VisualQuartiles: React.FC = () => {
     });
 
     const handleDefaultSettings = () => {
-        resetToDefaultSettings({
-            rawData: INITIAL_RAW_DATA,
-            config: INITIAL_VQ_CONFIG,
-            dimCm: { width: 15, height: 8 },
-            studentMode: false,
-            legendOffset: { x: 0, y: 0 }
-        });
+        setRawData(INITIAL_RAW_DATA);
+        setConfig(INITIAL_VQ_CONFIG);
+        setDimCm({ width: 15, height: 8 });
+        setStudentMode(false);
+        setLegendOffset({ x: 0, y: 0 });
+        resetToDefaultSettings();
     };
 
     const focusSidebarSection = useCallback((tab: 'data' | 'style', sectionId: string) => {

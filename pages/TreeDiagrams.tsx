@@ -4,7 +4,8 @@ import { TexEngine } from '../utils/textRenderer';
 import { GraphToolbar } from '../components/GraphToolbar';
 import { GraphContextMenu, ContextMenuItem } from '../components/GraphContextMenu';
 import { useHistory } from '../hooks/useHistory';
-import { generateGraphImage, downloadSVG, copyImageToClipboard, ptToSvgUnits } from '../utils/imageExport';
+import { useGraphInteraction } from '../hooks/useGraphInteraction';
+import { ptToSvgUnits } from '../utils/imageExport';
 
 type Mode = 'bag' | 'custom';
 
@@ -104,8 +105,6 @@ export default function TreeDiagrams() {
   const [studentMode, setStudentMode] = useState(DEFAULT_TREE_STATE.studentMode);
   const [fontSize, setFontSize] = useState(DEFAULT_TREE_STATE.fontSize);
   const [activeTab, setActiveTab] = useState<'data' | 'settings'>('data');
-  const [exportDpi, setExportDpi] = useState(300);
-  const [isCopied, setIsCopied] = useState(false);
 
   const [highlightedControlId, setHighlightedControlId] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<{
@@ -707,36 +706,16 @@ export default function TreeDiagrams() {
     return elements;
   };
 
-  const handleExportSVG = () => {
-    downloadSVG('tree-diagram-svg', 'tree-diagram.svg');
-  };
-
-  const handleExportPNG = async () => {
-    const result = await generateGraphImage('tree-diagram-svg', width, height, width / 37.8, true, 0, exportDpi);
-    if (result && result.blob) {
-      const url = URL.createObjectURL(result.blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'tree-diagram.png';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-    }
-  };
-
-  const handleCopy = async () => {
-    const result = await generateGraphImage('tree-diagram-svg', width, height, width / 37.8, true, 0, exportDpi);
-    if (result && result.blob) {
-      try {
-        await copyImageToClipboard(result.blob, result.widthCm, result.heightCm);
-        setIsCopied(true);
-        setTimeout(() => setIsCopied(false), 2000);
-      } catch (err) {
-        console.error("Failed to copy", err);
-      }
-    }
-  };
+  const {
+    previewScale, setPreviewScale,
+    exportDpi, setExportDpi,
+    cropMode, setCropMode,
+    selectionBox, customViewBox,
+    containerRef,
+    handleAutoCrop, handleResetView, handleFitToScreen, handleZoomOutCanvas,
+    handleExportPNG, handleCopy, isCopied, handleExportSVG,
+    handleCropMouseDown, handleCropMouseMove, handleCropMouseUp
+  } = useGraphInteraction('tree-diagram-svg', width, height, width / 37.8, true, true, 16);
 
   return (
     <div className="flex h-full flex-col bg-gray-50">
@@ -748,6 +727,14 @@ export default function TreeDiagrams() {
         
         <div className="flex items-center gap-2">
           <GraphToolbar 
+            previewScale={previewScale}
+            setPreviewScale={setPreviewScale}
+            cropMode={cropMode}
+            setCropMode={setCropMode}
+            onResetView={handleResetView}
+            onZoomOutCanvas={handleZoomOutCanvas}
+            onAutoCrop={handleAutoCrop}
+            onFitToScreen={handleFitToScreen}
             onExportPNG={handleExportPNG} 
             onCopy={handleCopy} 
             isCopied={isCopied} 
@@ -993,19 +980,35 @@ export default function TreeDiagrams() {
           </div>
         </aside>
 
-        <main className="flex-1 bg-gray-100 overflow-auto flex p-4 canvas-viewport">
+        <main
+          ref={containerRef}
+          className="flex-1 bg-gray-100 overflow-auto flex p-4 canvas-viewport"
+          onMouseMove={handleCropMouseMove}
+          onMouseUp={handleCropMouseUp}
+        >
           <div className="m-auto shrink-0 bg-white shadow-md rounded-lg overflow-hidden border border-gray-200">
-            <svg 
-              id="tree-diagram-svg"
-              ref={svgRef}
-              width={width} 
-              height={height} 
-              viewBox={`0 0 ${width} ${height}`} 
-              xmlns="http://www.w3.org/2000/svg"
-              style={{ background: '#ffffff' }}
-            >
-              {/* Header Background */}
-              <rect x="0" y="0" width={width} height="50" fill="#ffffff" />
+            <div style={{ width: width * previewScale, height: height * previewScale }}>
+              <div
+                style={{
+                  width,
+                  height,
+                  transform: `scale(${previewScale})`,
+                  transformOrigin: 'top left'
+                }}
+              >
+                <svg 
+                  id="tree-diagram-svg"
+                  ref={svgRef}
+                  width={width} 
+                  height={height} 
+                  viewBox={customViewBox || `0 0 ${width} ${height}`} 
+                  xmlns="http://www.w3.org/2000/svg"
+                  onMouseDown={handleCropMouseDown}
+                  style={{ background: '#ffffff', cursor: cropMode ? 'crosshair' : 'default' }}
+                >
+                  {/* Header Background */}
+                  <rect x="0" y="0" width={width} height="50" fill="#ffffff" />
+                  <g className="data-layer">
               
               {/* Vertical Dividers */}
               {Array.from({ length: numSteps }).map((_, i) => (
@@ -1193,7 +1196,23 @@ export default function TreeDiagrams() {
               <g transform="translate(0, 50)">
                 {renderTreeNodes(tree, 0, 0, height - 50, 50, (height - 50) / 2)}
               </g>
-            </svg>
+                  </g>
+                  {cropMode && selectionBox && (
+                    <rect
+                      x={selectionBox.x}
+                      y={selectionBox.y}
+                      width={selectionBox.w}
+                      height={selectionBox.h}
+                      fill="rgba(59, 130, 246, 0.2)"
+                      stroke="#2563eb"
+                      strokeWidth={2 / previewScale}
+                      strokeDasharray={`${5 / previewScale},${5 / previewScale}`}
+                      pointerEvents="none"
+                    />
+                  )}
+                </svg>
+              </div>
+            </div>
           </div>
         </main>
       </div>

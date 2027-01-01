@@ -224,12 +224,13 @@ const PieCharts: React.FC = () => {
       }
 
       // Calculate the specific slice's mid-angle to constrain movement
-      const total = slices.reduce((sum, s) => sum + (s.visible ? s.value : 0), 0);
+      const total = slices.reduce((sum, s) => sum + (s.visible && Number.isFinite(s.value) && s.value > 0 ? s.value : 0), 0);
+      if (total <= 0) return;
       let currentAngle = pieConfig.startAngle;
       let midAngle = 0;
       
       for (const s of slices) {
-          if (!s.visible) continue;
+          if (!s.visible || !Number.isFinite(s.value) || s.value <= 0) continue;
           const sliceAngle = (s.value / total) * 360;
           if (s.id === id) {
               midAngle = currentAngle + sliceAngle / 2;
@@ -424,6 +425,10 @@ const PieCharts: React.FC = () => {
             onExportPNG={handleExportPNG} onCopy={handleCopy} isCopied={isCopied} onExportSVG={handleExportSVG}
             canUndo={canUndo} canRedo={canRedo} onUndo={undo} onRedo={redo}
             onExportState={exportState} onImportState={importState}
+            onClearAll={() => {
+                recordNow();
+                setSlices([]);
+            }}
             onResetDefaultSettings={handleResetDefaults}
         />
       </header>
